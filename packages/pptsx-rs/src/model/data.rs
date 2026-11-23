@@ -192,13 +192,23 @@ pub(super) fn axis_of(cx: &Cx, props: &Props, key: &str) -> crate::objects::Axis
     let Some(Value::Object(o)) = cx.get(props, key) else { return crate::objects::Axis::default() };
     crate::objects::Axis {
         title: cx.string(&o, "title"),
-        min: cx.num(&o, "min").map(f64::from),
-        max: cx.num(&o, "max").map(f64::from),
-        step: cx.num(&o, "step").map(f64::from),
+        // O validador recusa o NaN; se um chegar, o eixo fica automático em vez de `val="NaN"` no XML.
+        min: cx.num(&o, "min").map(f64::from).filter(|n| n.is_finite()),
+        max: cx.num(&o, "max").map(f64::from).filter(|n| n.is_finite()),
+        step: cx.num(&o, "step").map(f64::from).filter(|n| n.is_finite()),
         format: cx.string(&o, "format"),
         grid: cx.bool(&o, "grid"),
         hidden: cx.bool(&o, "hidden").unwrap_or(false),
     }
+}
+
+/// Um número do gráfico: `null`/`undefined` é o ponto vazio (o `to_num` do JS faria do null um 0). O validador
+/// já recusou o NaN; se um chegar, também vira vazio, nunca `NaN` no XML.
+fn chart_value(v: &Value) -> Option<f64> {
+    if v.is_nullish() {
+        return None;
+    }
+    Some(v.to_num()).filter(|n| n.is_finite())
 }
 
 pub(super) fn chart_spec(cx: &Cx, props: &Props, t: &Inherit) -> Option<crate::objects::ChartSpec> {
@@ -238,9 +248,10 @@ pub(super) fn chart_spec(cx: &Cx, props: &Props, t: &Inherit) -> Option<crate::o
             .filter_map(|(i, s)| {
                 let Value::Object(o) = s else { return None };
                 let values = match o.get("values") {
-                    Some(Value::Array(v)) => v.borrow().iter().map(Value::to_num).collect(),
+                    Some(Value::Array(v)) => v.borrow().iter().map(chart_value).collect(),
                     _ => Vec::new(),
                 };
+                // No scatter, um ponto com x ou y vazio não tem onde ficar: sai do gráfico.
                 let points = match o.get("points") {
                     Some(Value::Array(p)) => p
                         .borrow()
@@ -248,7 +259,7 @@ pub(super) fn chart_spec(cx: &Cx, props: &Props, t: &Inherit) -> Option<crate::o
                         .filter_map(|pt| match pt {
                             Value::Array(xy) => {
                                 let xy = xy.borrow();
-                                Some((xy.first()?.to_num(), xy.get(1)?.to_num()))
+                                Some((chart_value(xy.first()?)?, chart_value(xy.get(1)?)?))
                             }
                             _ => None,
                         })

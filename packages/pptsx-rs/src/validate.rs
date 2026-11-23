@@ -131,6 +131,14 @@ fn parse_pt(v: &Value) -> Option<f64> {
     }
 }
 
+/// Tamanho e deslocamento: comprimento, % ou `auto` (o padrão do CSS, que o layout já lê); `none` só no
+/// max-*, onde é o "sem limite" do CSS.
+fn size_value(key: &str, v: &Value) -> bool {
+    // Sem caixa, como o parse_len do layout ("Auto" vale).
+    let keyword = |k: &str| str_of(v).is_some_and(|s| s.trim().eq_ignore_ascii_case(k));
+    keyword("auto") || (key.starts_with("max") && keyword("none")) || parse_length(v).is_some()
+}
+
 fn str_of(v: &Value) -> Option<&str> {
     match v {
         Value::Str(s) => Some(s),
@@ -549,8 +557,8 @@ fn css_handler(key: &str, v: &Value) -> Option<Outcome> {
     Some(match key {
         "display" => set(one_of(v, &["flex", "block", "grid", "none"])),
         "position" => set(one_of(v, &["static", "relative", "absolute"])),
-        "inset" => set(parse_sides(v, parse_length).is_some()),
-        "top" | "right" | "bottom" | "left" | "width" | "height" | "minWidth" | "maxWidth" | "minHeight" | "maxHeight" => set(parse_length(v).is_some()),
+        "inset" => set(parse_sides(v, |x| size_value(key, x).then_some(())).is_some()),
+        "top" | "right" | "bottom" | "left" | "width" | "height" | "minWidth" | "maxWidth" | "minHeight" | "maxHeight" => set(size_value(key, v)),
         "aspectRatio" => set(match v {
             Value::Num(n) => *n > 0.0,
             Value::Str(s) => {
@@ -658,6 +666,56 @@ fn shape_css(key: &str, v: &Value) -> Option<Outcome> {
     })
 }
 
+const CHART_VALUE_EXPECTED: &str = "use um número, ou null para um ponto vazio (o gráfico deixa a lacuna). Um NaN costuma vir de 0/0 ou de Number()/parseFloat() num texto que não é número";
+
+/// Um número do gráfico: finito, ou `null`/`undefined` (o ponto vazio).
+fn chart_number(v: &Value) -> bool {
+    v.is_nullish() || v.to_num().is_finite()
+}
+
+/// O JSON escreveria NaN como null, justo o valor que vale no gráfico; o autor precisa ver o NaN.
+fn shown_number(v: &Value) -> String {
+    match v {
+        Value::Num(n) => js::value::num_to_string(*n),
+        other => json(other),
+    }
+}
+
+fn bad_chart_value(property: String, v: &Value) -> Outcome {
+    Outcome::Invalid { property, message: format!("valor {} inválido; {CHART_VALUE_EXPECTED}", shown_number(v)), removed: false }
+}
+
+/// `min`/`max`/`step` de um eixo vão para o XML do gráfico: um NaN saía como `<c:max val="NaN"/>`.
+fn chart_axis(key: &str, v: &Value) -> Outcome {
+    let Value::Object(axis) = v else { return Outcome::Ok };
+    match ["min", "max", "step"].into_iter().find_map(|f| axis.get(f).filter(|x| !chart_number(x)).map(|x| (f, x))) {
+        Some((field, x)) => Outcome::Invalid { property: format!("{key}.{field}"), message: format!("valor {} inválido; use um número finito", shown_number(x)), removed: false },
+        None => Outcome::Ok,
+    }
+}
+
+/// `data` do Chart: um `NaN` ia para o XML como `<c:v>NaN</c:v>` (o PowerPoint pede reparo) sem diagnóstico.
+fn chart_data(v: &Value) -> Outcome {
+    let Value::Object(data) = v else { return Outcome::Ok };
+    let Some(Value::Array(series)) = data.get("series") else { return Outcome::Ok };
+    for (i, s) in series.borrow().iter().enumerate() {
+        let Value::Object(s) = s else { continue };
+        if let Some(Value::Array(values)) = s.get("values")
+            && let Some((j, x)) = values.borrow().iter().enumerate().find(|(_, x)| !chart_number(x))
+        {
+            return bad_chart_value(format!("data.series[{i}].values[{j}]"), x);
+        }
+        let Some(Value::Array(points)) = s.get("points") else { continue };
+        for (j, p) in points.borrow().iter().enumerate() {
+            let Value::Array(xy) = p else { continue };
+            if let Some((k, x)) = xy.borrow().iter().take(2).enumerate().find(|(_, x)| !chart_number(x)) {
+                return bad_chart_value(format!("data.series[{i}].points[{j}][{k}]"), x);
+            }
+        }
+    }
+    Outcome::Ok
+}
+
 /// Props próprias de cada primitiva (KIND_HANDLERS); None = não é dela.
 fn kind_handler(kind: Kind, key: &str, v: &Value) -> Option<Outcome> {
     use Kind::*;
@@ -689,7 +747,9 @@ fn kind_handler(kind: Kind, key: &str, v: &Value) -> Option<Outcome> {
         (Path, "borderRadius") => reject("o Path não tem cantos; desenhe-os no d"),
         (Path, "backgroundImage") => reject(NO_BOX),
         (Path, _) => return shape_css(key, v),
-        (Chart, "kind" | "data" | "legend" | "title" | "font" | "size" | "labels" | "xAxis" | "yAxis" | "y2Axis" | "holeSize" | "smooth" | "markers") => pass,
+        (Chart, "data") => chart_data(v),
+        (Chart, "xAxis" | "yAxis" | "y2Axis") => chart_axis(key, v),
+        (Chart, "kind" | "legend" | "title" | "font" | "size" | "labels" | "holeSize" | "smooth" | "markers") => pass,
         (Chart, "colors") => match v {
             Value::Array(items) => items.borrow().iter().enumerate().map(|(i, c)| strict_color(&format!("colors[{i}]"), c)).find(|o| !matches!(o, Outcome::Ok)).unwrap_or(Outcome::Ok),
             other => invalid(key, other, "use uma lista de cores"),

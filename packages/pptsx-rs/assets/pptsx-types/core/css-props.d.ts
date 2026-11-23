@@ -9,22 +9,26 @@ type Num = number;
 /** Comprimento CSS: número (pt), 'Npx', 'Npt' ou 'N%'. */
 export type CssLengthInput = Num | `${number}px` | `${number}pt` | `${number}%`;
 type MarginInput = CssLengthInput | 'auto';
+/** Tamanho e deslocamento: comprimento ou 'auto' (o padrão do CSS). */
+type SizeInput = CssLengthInput | 'auto';
+/** max-*: também 'none' (sem limite). */
+type MaxSizeInput = SizeInput | 'none';
 /** Shorthand de 1 a 4 valores ('8 16', '8px auto') ou número. */
 type BoxShorthand = Num | string;
 export interface CssBoxProps {
     readonly display?: 'flex' | 'block' | 'grid' | 'none';
     readonly position?: 'static' | 'relative' | 'absolute';
-    readonly top?: CssLengthInput;
-    readonly right?: CssLengthInput;
-    readonly bottom?: CssLengthInput;
-    readonly left?: CssLengthInput;
+    readonly top?: SizeInput;
+    readonly right?: SizeInput;
+    readonly bottom?: SizeInput;
+    readonly left?: SizeInput;
     readonly inset?: BoxShorthand;
-    readonly width?: CssLengthInput;
-    readonly height?: CssLengthInput;
-    readonly minWidth?: CssLengthInput;
-    readonly maxWidth?: CssLengthInput;
-    readonly minHeight?: CssLengthInput;
-    readonly maxHeight?: CssLengthInput;
+    readonly width?: SizeInput;
+    readonly height?: SizeInput;
+    readonly minWidth?: SizeInput;
+    readonly maxWidth?: MaxSizeInput;
+    readonly minHeight?: SizeInput;
+    readonly maxHeight?: MaxSizeInput;
     readonly aspectRatio?: Num | string;
     readonly boxSizing?: 'border-box';
     readonly flexDirection?: 'row' | 'column' | 'row-reverse' | 'column-reverse';

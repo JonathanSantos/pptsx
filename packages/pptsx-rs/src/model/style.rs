@@ -291,10 +291,10 @@ pub(super) fn item_style(cx: &Cx, props: &Props, style: &mut Style) -> bool {
     if let Some(l) = cx.len(props, "minHeight") {
         style.min_size.height = lpa(l);
     }
-    if let Some(l) = cx.len(props, "maxWidth") {
+    if let Some(l) = cx.max_len(props, "maxWidth") {
         style.max_size.width = lpa(l);
     }
-    if let Some(l) = cx.len(props, "maxHeight") {
+    if let Some(l) = cx.max_len(props, "maxHeight") {
         style.max_size.height = lpa(l);
     }
     if let Some(r) = cx.get(props, "aspectRatio") {

@@ -117,7 +117,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | number | ResponsiveValue<string | number>"
       },
       "bottom": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "boxShadow": {
         "type": "string | ResponsiveValue<string>"
@@ -201,7 +201,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | ResponsiveValue<string>"
       },
       "height": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "hidden": {
         "type": "boolean | ResponsiveValue<boolean>",
@@ -220,7 +220,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\" | ResponsiveValue<\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\">"
       },
       "left": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "letterSpacing": {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
@@ -244,16 +244,16 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<MarginInput>"
       },
       "maxHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "maxWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "minHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "minWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "notes": {
         "type": "string | number | boolean | SlideElement | readonly TextChildren[]",
@@ -303,7 +303,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"static\" | \"relative\" | \"absolute\" | ResponsiveValue<\"static\" | \"relative\" | \"absolute\">"
       },
       "right": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "rotate": {
         "type": "string | number | ResponsiveValue<string | number>"
@@ -325,13 +325,13 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\" | ResponsiveValue<\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\">"
       },
       "top": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "transform": {
         "type": "string | ResponsiveValue<string>"
       },
       "width": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "zIndex": {
         "type": "number | ResponsiveValue<number>"
@@ -430,7 +430,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | number | ResponsiveValue<string | number>"
       },
       "bottom": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "boxShadow": {
         "type": "string | ResponsiveValue<string>"
@@ -518,7 +518,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | ResponsiveValue<string>"
       },
       "height": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "href": {
         "type": "string | ResponsiveValue<string>",
@@ -541,7 +541,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\" | ResponsiveValue<\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\">"
       },
       "left": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "letterSpacing": {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
@@ -565,16 +565,16 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<MarginInput>"
       },
       "maxHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "maxWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "minHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "minWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "opacity": {
         "type": "number | ResponsiveValue<number>"
@@ -628,7 +628,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"static\" | \"relative\" | \"absolute\" | ResponsiveValue<\"static\" | \"relative\" | \"absolute\">"
       },
       "right": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "rotate": {
         "type": "string | number | ResponsiveValue<string | number>"
@@ -654,13 +654,13 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\" | ResponsiveValue<\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\">"
       },
       "top": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "transform": {
         "type": "string | ResponsiveValue<string>"
       },
       "width": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "zIndex": {
         "type": "number | ResponsiveValue<number>"
@@ -759,7 +759,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | number | ResponsiveValue<string | number>"
       },
       "bottom": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "boxShadow": {
         "type": "string | ResponsiveValue<string>"
@@ -851,7 +851,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | ResponsiveValue<string>"
       },
       "height": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "href": {
         "type": "string | ResponsiveValue<string>",
@@ -874,7 +874,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\" | ResponsiveValue<\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\">"
       },
       "left": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "letterSpacing": {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
@@ -898,23 +898,23 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<MarginInput>"
       },
       "maxHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "maxLines": {
         "type": "number | ResponsiveValue<number>"
       },
       "maxWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "minHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "minSize": {
         "type": "number | ResponsiveValue<number>",
         "description": "padrão: 75% de size (arredondado para baixo)"
       },
       "minWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "nowrap": {
         "type": "boolean | ResponsiveValue<boolean>",
@@ -972,7 +972,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"static\" | \"relative\" | \"absolute\" | ResponsiveValue<\"static\" | \"relative\" | \"absolute\">"
       },
       "right": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "rotate": {
         "type": "string | number | ResponsiveValue<string | number>"
@@ -994,7 +994,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\" | ResponsiveValue<\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\">"
       },
       "top": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "transform": {
         "type": "string | ResponsiveValue<string>"
@@ -1003,7 +1003,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"nowrap\" | \"normal\" | ResponsiveValue<\"nowrap\" | \"normal\">"
       },
       "width": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "zIndex": {
         "type": "number | ResponsiveValue<number>"
@@ -1102,7 +1102,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | number | ResponsiveValue<string | number>"
       },
       "bottom": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "boxShadow": {
         "type": "string | ResponsiveValue<string>"
@@ -1186,7 +1186,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | ResponsiveValue<string>"
       },
       "height": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "href": {
         "type": "string | ResponsiveValue<string>",
@@ -1209,7 +1209,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\" | ResponsiveValue<\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\">"
       },
       "left": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "letterSpacing": {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
@@ -1233,16 +1233,16 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<MarginInput>"
       },
       "maxHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "maxWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "minHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "minWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "objectFit": {
         "type": "\"contain\" | \"cover\" | ResponsiveValue<\"contain\" | \"cover\">"
@@ -1295,7 +1295,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"static\" | \"relative\" | \"absolute\" | ResponsiveValue<\"static\" | \"relative\" | \"absolute\">"
       },
       "right": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "rotate": {
         "type": "string | number | ResponsiveValue<string | number>"
@@ -1320,13 +1320,13 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\" | ResponsiveValue<\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\">"
       },
       "top": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "transform": {
         "type": "string | ResponsiveValue<string>"
       },
       "width": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "zIndex": {
         "type": "number | ResponsiveValue<number>"
@@ -1427,7 +1427,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | number | ResponsiveValue<string | number>"
       },
       "bottom": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "boxShadow": {
         "type": "string | ResponsiveValue<string>"
@@ -1524,7 +1524,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | ResponsiveValue<string>"
       },
       "height": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "id": {
         "type": "string | ResponsiveValue<string>",
@@ -1546,7 +1546,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"rect\" | \"roundRect\" | \"ellipse\" | \"line\" | \"triangle\" | \"rightTriangle\" | \"diamond\" | \"parallelogram\" | \"trapezoid\" | \"pentagon\" | \"hexagon\" | \"octagon\" | \"chevron\" | \"arrowRight\" | \"arrowLeft\" | \"arrowUp\" | \"arrowDown\" | \"doubleArrow\" | \"pill\" | \"star\" | \"cloud\" | \"callout\" | \"bracketPair\" | \"cylinder\""
       },
       "left": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "letterSpacing": {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
@@ -1578,16 +1578,16 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<MarginInput>"
       },
       "maxHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "maxWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "minHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "minWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "opacity": {
         "type": "number | ResponsiveValue<number>"
@@ -1637,7 +1637,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "description": "Raio para roundRect, em pt."
       },
       "right": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "rotate": {
         "type": "string | number | ResponsiveValue<string | number>"
@@ -1670,13 +1670,13 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\" | ResponsiveValue<\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\">"
       },
       "top": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "transform": {
         "type": "string | ResponsiveValue<string>"
       },
       "width": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "zIndex": {
         "type": "number | ResponsiveValue<number>"
@@ -1812,7 +1812,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | number | ResponsiveValue<string | number>"
       },
       "bottom": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "boxShadow": {
         "type": "string | ResponsiveValue<string>"
@@ -1907,7 +1907,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | ResponsiveValue<string>"
       },
       "height": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "holeSize": {
         "type": "number | ResponsiveValue<number>",
@@ -1937,7 +1937,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "description": "M14: rótulos de valor sobre as barras/pontos/fatias (true, ou `{ format?, position?: 'outside' | 'inside' | 'center', color? }`); padrão false. Dentro da barra/fatia a cor do rótulo se ajusta ao contraste com a série; `color` fixa."
       },
       "left": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "legend": {
         "type": "boolean | { readonly position: ChartLegendPosition; } | ResponsiveValue<boolean | { readonly position: ChartLegendPosition; }>",
@@ -1969,16 +1969,16 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "description": "M14 (line/scatter/combo): marcadores nos pontos; padrão: só no scatter."
       },
       "maxHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "maxWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "minHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "minWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "opacity": {
         "type": "number | ResponsiveValue<number>"
@@ -2024,7 +2024,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"static\" | \"relative\" | \"absolute\" | ResponsiveValue<\"static\" | \"relative\" | \"absolute\">"
       },
       "right": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "rotate": {
         "type": "string | number | ResponsiveValue<string | number>"
@@ -2056,13 +2056,13 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | ResponsiveValue<string>"
       },
       "top": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "transform": {
         "type": "string | ResponsiveValue<string>"
       },
       "width": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "xAxis": {
         "type": "ChartAxis | ResponsiveValue<ChartAxis>",
@@ -2174,7 +2174,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | number | ResponsiveValue<string | number>"
       },
       "bottom": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "boxShadow": {
         "type": "string | ResponsiveValue<string>"
@@ -2281,7 +2281,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "description": "M14: linhas de cabeçalho acima da linha de `columns[].header` (cabeçalho de dois níveis): cada linha cobre todas as colunas (com `colSpan`). Estilo do cabeçalho; repetem nas partes paginadas."
       },
       "height": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "id": {
         "type": "string | ResponsiveValue<string>",
@@ -2300,7 +2300,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\" | ResponsiveValue<\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\">"
       },
       "left": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "letterSpacing": {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
@@ -2324,20 +2324,20 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<MarginInput>"
       },
       "maxHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "maxWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "minHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "minSize": {
         "type": "number | ResponsiveValue<number>",
         "description": "padrão: como no Text (75% de size, piso minLegibleSize)"
       },
       "minWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "opacity": {
         "type": "number | ResponsiveValue<number>"
@@ -2388,7 +2388,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "description": "M14: repete o cabeçalho em cada parte paginada; padrão true."
       },
       "right": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "rotate": {
         "type": "string | number | ResponsiveValue<string | number>"
@@ -2418,7 +2418,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\" | ResponsiveValue<\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\">"
       },
       "top": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "transform": {
         "type": "string | ResponsiveValue<string>"
@@ -2428,7 +2428,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "description": "M14: alinhamento vertical padrão das células; padrão 'top'."
       },
       "width": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "zIndex": {
         "type": "number | ResponsiveValue<number>"
@@ -2530,7 +2530,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | number | ResponsiveValue<string | number>"
       },
       "bottom": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "boxShadow": {
         "type": "string | ResponsiveValue<string>"
@@ -2620,7 +2620,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | ResponsiveValue<string>"
       },
       "height": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "id": {
         "type": "string | ResponsiveValue<string>",
@@ -2639,7 +2639,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\" | ResponsiveValue<\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\">"
       },
       "left": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "letterSpacing": {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
@@ -2673,16 +2673,16 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<MarginInput>"
       },
       "maxHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "maxWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "minHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "minWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "opacity": {
         "type": "number | ResponsiveValue<number>"
@@ -2728,7 +2728,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"static\" | \"relative\" | \"absolute\" | ResponsiveValue<\"static\" | \"relative\" | \"absolute\">"
       },
       "right": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "rotate": {
         "type": "string | number | ResponsiveValue<string | number>"
@@ -2757,7 +2757,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\" | ResponsiveValue<\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\">"
       },
       "top": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "transform": {
         "type": "string | ResponsiveValue<string>"
@@ -2767,7 +2767,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "description": "[largura, altura] (origem em 0,0), [x, y, largura, altura] ou a string do SVG \"x y largura altura\"; padrão: a caixa envolvente do `d`."
       },
       "width": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "zIndex": {
         "type": "number | ResponsiveValue<number>"
@@ -2868,7 +2868,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | number | ResponsiveValue<string | number>"
       },
       "bottom": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "boxShadow": {
         "type": "string | ResponsiveValue<string>"
@@ -2952,7 +2952,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | ResponsiveValue<string>"
       },
       "height": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "id": {
         "type": "string | ResponsiveValue<string>",
@@ -2971,7 +2971,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\" | ResponsiveValue<\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\">"
       },
       "left": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "letterSpacing": {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
@@ -2995,16 +2995,16 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<MarginInput>"
       },
       "maxHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "maxWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "minHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "minWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "opacity": {
         "type": "number | ResponsiveValue<number>"
@@ -3058,7 +3058,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "description": "'shape' exige vetor (senão ResolveError); 'image' força a imagem. Padrão 'auto'."
       },
       "right": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "rotate": {
         "type": "string | number | ResponsiveValue<string | number>"
@@ -3087,13 +3087,13 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\" | ResponsiveValue<\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\">"
       },
       "top": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "transform": {
         "type": "string | ResponsiveValue<string>"
       },
       "width": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "zIndex": {
         "type": "number | ResponsiveValue<number>"
@@ -3244,7 +3244,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | number | ResponsiveValue<string | number>"
       },
       "bottom": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "boxShadow": {
         "type": "string | ResponsiveValue<string>"
@@ -3332,7 +3332,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | ResponsiveValue<string>"
       },
       "height": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "id": {
         "type": "string | ResponsiveValue<string>",
@@ -3351,7 +3351,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\" | ResponsiveValue<\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\">"
       },
       "left": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "letterSpacing": {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
@@ -3375,16 +3375,16 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<MarginInput>"
       },
       "maxHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "maxWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "minHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "minWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "opacity": {
         "type": "number | ResponsiveValue<number>"
@@ -3430,7 +3430,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"static\" | \"relative\" | \"absolute\" | ResponsiveValue<\"static\" | \"relative\" | \"absolute\">"
       },
       "right": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "rotate": {
         "type": "string | number | ResponsiveValue<string | number>"
@@ -3452,13 +3452,13 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\" | ResponsiveValue<\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\">"
       },
       "top": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "transform": {
         "type": "string | ResponsiveValue<string>"
       },
       "width": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "zIndex": {
         "type": "number | ResponsiveValue<number>"
@@ -3557,7 +3557,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | number | ResponsiveValue<string | number>"
       },
       "bottom": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "boxShadow": {
         "type": "string | ResponsiveValue<string>"
@@ -3645,7 +3645,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string | ResponsiveValue<string>"
       },
       "height": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "href": {
         "type": "string | ResponsiveValue<string>",
@@ -3668,7 +3668,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\" | ResponsiveValue<\"start\" | \"center\" | \"end\" | \"stretch\" | \"auto\">"
       },
       "left": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "letterSpacing": {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
@@ -3692,16 +3692,16 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<MarginInput>"
       },
       "maxHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "maxWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | \"none\" | ResponsiveValue<CssLengthInput | \"auto\" | \"none\">"
       },
       "minHeight": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "minWidth": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "opacity": {
         "type": "number | ResponsiveValue<number>"
@@ -3747,7 +3747,7 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"static\" | \"relative\" | \"absolute\" | ResponsiveValue<\"static\" | \"relative\" | \"absolute\">"
       },
       "right": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "rotate": {
         "type": "string | number | ResponsiveValue<string | number>"
@@ -3773,13 +3773,13 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\" | ResponsiveValue<\"none\" | \"uppercase\" | \"lowercase\" | \"capitalize\">"
       },
       "top": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "transform": {
         "type": "string | ResponsiveValue<string>"
       },
       "width": {
-        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>"
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<CssLengthInput | \"auto\">"
       },
       "zIndex": {
         "type": "number | ResponsiveValue<number>"

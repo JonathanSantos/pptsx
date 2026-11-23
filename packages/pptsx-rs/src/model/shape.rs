@@ -51,9 +51,9 @@ pub(super) fn arrow(cx: &Cx, props: &Props, key: &str) -> Option<String> {
 
 /// layout/tree.ts vectorSizeStyle: sem tamanho nem flex, o natural; com um eixo, a proporção.
 pub(super) fn vector_size(cx: &Cx, props: &Props, style: &mut Style, natural: (f32, f32)) {
-    let spans = |a: &str, b: &str| style.position == Position::Absolute && (cx.get(props, "inset").is_some() || (cx.get(props, a).is_some() && cx.get(props, b).is_some()));
-    let has_w = cx.get(props, "width").is_some() || spans("left", "right");
-    let has_h = cx.get(props, "height").is_some() || spans("top", "bottom");
+    let spans = |a: &str, b: &str| style.position == Position::Absolute && (cx.get(props, "inset").is_some() || (cx.sized(props, a) && cx.sized(props, b)));
+    let has_w = cx.sized(props, "width") || spans("left", "right");
+    let has_h = cx.sized(props, "height") || spans("top", "bottom");
     if !has_w && !has_h && style.flex_grow == 0.0 {
         style.size = Size { width: Dimension::length(natural.0), height: Dimension::length(natural.1) };
         return;

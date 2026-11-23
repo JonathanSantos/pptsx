@@ -584,8 +584,8 @@ fn resolve_node_at(cx: &mut Cx, el: &Element, inherit: &Inherit, path: &str, in_
             let cover = cx.string(props, "objectFit").or_else(|| cx.string(props, "fit")).as_deref() == Some("cover");
             // layout/style.ts toImageStyle: as duas dimensões → nada; uma → proporção; grow → o flex
             // decide; nenhuma → tamanho natural.
-            let has_w = cx.get(props, "width").is_some();
-            let has_h = cx.get(props, "height").is_some();
+            let has_w = cx.sized(props, "width");
+            let has_h = cx.sized(props, "height");
             if has_w != has_h && style.aspect_ratio.is_none() {
                 style.aspect_ratio = Some(natural.0 / natural.1);
             } else if !has_w && !has_h && style.flex_grow <= 0.0 {

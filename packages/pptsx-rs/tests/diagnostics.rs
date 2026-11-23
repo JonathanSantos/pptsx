@@ -131,12 +131,20 @@ fn overview_badges_warning_in_yellow_and_error_in_red() {
 
 /// XML do 1º slide do build 16x9 de um deck com estes slides (imports de primitivas comuns).
 fn slide_xml(name: &str, slides: &str) -> String {
+    slide_xml_with(name, slides, &[])
+}
+
+/// O mesmo, com arquivos ao lado do deck (nome, bytes).
+fn slide_xml_with(name: &str, slides: &str, files: &[(&str, Vec<u8>)]) -> String {
     use std::io::Read;
     let dir: PathBuf = std::env::temp_dir().join(format!("pptsx-rs-xml-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).expect("pasta temporária");
-    let deck = format!("import {{ Box, Deck, Path, Slide, defineDeck }} from 'pptsx';\nexport default defineDeck(() => (<Deck>{slides}</Deck>));\n");
+    let deck = format!("import {{ Box, Deck, Image, Path, Slide, defineDeck }} from 'pptsx';\nexport default defineDeck(() => (<Deck>{slides}</Deck>));\n");
     fs::write(dir.join("deck.tsx"), deck).expect("deck.tsx");
+    for (file, bytes) in files {
+        fs::write(dir.join(file), bytes).expect("arquivo do deck");
+    }
     let out = dir.join("out");
     Command::new(env!("CARGO_BIN_EXE_pptsx-rs")).args(["build", &dir.join("deck.tsx").display().to_string(), "--size", "16x9", "--out", &out.display().to_string(), "--preview", "none"]).output().expect("rodar o binário");
     let file = fs::File::open(out.join("deck.16x9.pptx")).expect("pptx gravado");
@@ -252,4 +260,73 @@ fn donut_preview_keeps_the_background_in_the_hole_and_draws_the_legend() {
     let legend_rows = (h * 82 / 100)..(h * 92 / 100);
     let marketing = legend_rows.flat_map(|y| (0..w).map(move |x| (x, y))).filter(|(x, y)| at(*x, *y) == (0xE4, 0x57, 0x2E)).count();
     assert!(marketing > 20, "sem legenda: {marketing} px da cor de Marketing na faixa de baixo");
+}
+
+/// `auto` é o valor padrão do CSS em tamanho e deslocamento, e `none` é o "sem limite" do max-*: viravam
+/// `css-not-emitted` ("valor não reconhecido"), também dentro de um valor responsivo, embora o layout já os lesse.
+#[test]
+fn auto_and_none_sizes_are_valid_css() {
+    let (diagnostics, output) = check(
+        "auto-sizes",
+        r#"<Slide padding={40}><Box width="auto" height={{ base: 'auto', tall: 200 }} minWidth="auto" maxWidth="none" maxHeight="none" flexBasis="auto"><Text>x</Text></Box><Box position="absolute" top="auto" left="auto" right={20} bottom={20} width={40} height={40} /></Slide>"#,
+    );
+    assert!(diagnostics.is_empty(), "{output}");
+    assert!(!output.contains("não é um comprimento válido"), "{output}");
+}
+
+/// Num vetor (Path, Icon) ou numa imagem, `width="auto"` com a altura fixa mantém a proporção natural, como sem
+/// a prop (antes o eixo "auto" contava como fixado e a proporção se perdia).
+#[test]
+fn auto_width_keeps_the_natural_ratio_of_vectors_and_images() {
+    let path = |width: &str| format!(r##"<Slide padding={{40}}><Path {width} height={{50}} viewBox={{[200, 100]}} d="M0 0 L200 0 L200 100 Z" fill="#CC0000" /></Slide>"##);
+    assert_eq!(slide_xml("auto-width", &path(r#"width="auto""#)), slide_xml("no-width", &path("")));
+    let png = resvg::tiny_skia::Pixmap::new(200, 100).expect("pixmap").encode_png().expect("png");
+    let image = |width: &str| format!(r#"<Slide padding={{40}}><Image src="./foto.png" {width} height={{50}} /></Slide>"#);
+    let auto = slide_xml_with("auto-image", &image(r#"width="auto""#), &[("foto.png", png.clone())]);
+    assert_eq!(auto, slide_xml_with("no-width-image", &image(""), &[("foto.png", png)]));
+    // 200×100 px na altura de 50 pt: 100 pt de largura (1 270 000 EMU), não a largura do slide.
+    assert!(auto.contains("cx=\"1270000\""), "{auto}");
+}
+
+/// `check` sem `--json` de um deck com `Chart` (um erro de prop não sai como lista JSON): se passou e a saída.
+fn check_plain(name: &str, slides: &str) -> (bool, String) {
+    let dir: PathBuf = std::env::temp_dir().join(format!("pptsx-rs-plain-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("pasta temporária");
+    fs::write(dir.join("deck.tsx"), format!("import {{ Chart, Deck, Slide, defineDeck }} from 'pptsx';\nexport default defineDeck(() => (<Deck>{slides}</Deck>));\n")).expect("deck");
+    let run = Command::new(env!("CARGO_BIN_EXE_pptsx-rs")).args(["check", &dir.join("deck.tsx").display().to_string()]).output().expect("rodar o binário");
+    let _ = fs::remove_dir_all(&dir);
+    (run.status.success(), format!("{}{}", String::from_utf8_lossy(&run.stdout), String::from_utf8_lossy(&run.stderr)))
+}
+
+/// Um NaN nos dados (0/0, `parseFloat` de um texto) ia para o XML como `<c:v>NaN</c:v>`, e no eixo como
+/// `val="NaN"`, sem diagnóstico. Agora é erro de prop, com o ponto exato; `null` continua valendo (o ponto vazio).
+#[test]
+fn nan_in_chart_data_is_an_error_with_the_point() {
+    let chart = |values: &str| format!(r#"<Slide padding={{40}}><Chart kind="line" flex={{1}} data={{{{ categories: ['a', 'b', 'c'], series: [{{ name: 's', values: [1, 2, 3] }}, {{ name: 't', values: {values} }}] }}}} /></Slide>"#);
+    let (ok, output) = check_plain("chart-nan", &chart("[1, 0 / 0, 3]"));
+    assert!(!ok && output.contains("data.series[1].values[1]") && output.contains("valor NaN inválido") && output.contains("null"), "{output}");
+    let (ok, output) = check_plain("chart-infinity", &chart("[1, 1 / 0, 3]"));
+    assert!(!ok && output.contains("Infinity"), "{output}");
+    let (ok, output) = check_plain("chart-null", &chart("[1, null, undefined]"));
+    assert!(ok && output.contains("Nenhum diagnóstico"), "{output}");
+    let (ok, output) = check_plain("chart-scatter-nan", r#"<Slide padding={40}><Chart kind="scatter" flex={1} data={{ series: [{ name: 's', points: [[1, 2], [3, 0 / 0]] }] }} /></Slide>"#);
+    assert!(!ok && output.contains("data.series[0].points[1][1]"), "{output}");
+    let (ok, output) = check_plain("chart-axis-nan", r#"<Slide padding={40}><Chart kind="bar" flex={1} yAxis={{ max: 0 / 0 }} data={{ categories: ['a'], series: [{ name: 's', values: [1] }] }} /></Slide>"#);
+    assert!(!ok && output.contains("yAxis.max") && output.contains("NaN"), "{output}");
+}
+
+/// O ponto vazio na prévia: a linha quebra (como no arquivo, `dispBlanksAs="gap"`), em vez de cair ao zero.
+#[test]
+fn empty_point_breaks_the_line_in_the_preview() {
+    let slide = r##"<Slide padding={40}><Chart kind="line" colors={['#E4572E']} yAxis={{ grid: false }} data={{ categories: ['a', 'b', 'c', 'd', 'e'], series: [{ name: 's', values: [50, 50, null, 50, 50] }] }} flex={1} /></Slide>"##;
+    let pixmap = slide_png("line-gap", slide);
+    let (w, h) = (pixmap.width() as usize, pixmap.height() as usize);
+    let line_px = |cols: std::ops::Range<usize>| cols.flat_map(|x| (0..h).map(move |y| (x, y))).filter(|(x, y)| {
+        let p = pixmap.pixels()[y * w + x];
+        (p.red(), p.green(), p.blue()) == (0xE4, 0x57, 0x2E)
+    }).count();
+    // No meio do gráfico (a categoria vazia) não há linha nenhuma; nas pontas, os dois trechos.
+    assert_eq!(line_px(w * 45 / 100..w * 55 / 100), 0, "a linha passa pelo ponto vazio");
+    assert!(line_px(w * 15 / 100..w * 35 / 100) > 20 && line_px(w * 65 / 100..w * 85 / 100) > 20, "faltam os trechos da linha");
 }

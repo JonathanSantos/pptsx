@@ -401,8 +401,9 @@ export interface ConnectorProps {
 export type ChartKind = 'bar' | 'barH' | 'stackedBar' | 'stackedBarH' | 'stackedBar100' | 'line' | 'area' | 'stackedArea' | 'pie' | 'doughnut' | 'scatter' | 'combo';
 export interface ChartSeries {
     readonly name: string;
-    /** Um valor por categoria (mesmo tamanho de `categories`); números finitos. Obrigatório fora do scatter. */
-    readonly values?: readonly number[];
+    /** Um valor por categoria (mesmo tamanho de `categories`); números finitos. `null` é o ponto vazio: a linha
+     *  quebra ali, sem barra nem fatia (`NaN` e `Infinity` são erro de prop). Obrigatório fora do scatter. */
+    readonly values?: readonly (number | null)[];
     /** M14 (scatter): pares [x, y]; dispensa `categories`. */
     readonly points?: readonly (readonly [number, number])[];
     /** M14 (combo): como a série é desenhada; obrigatório no combo. */

@@ -417,6 +417,20 @@ impl Cx<'_> {
         }
     }
 
+    /// `maxWidth`/`maxHeight`: `none` é o "sem limite" do CSS, que o layout lê como `auto`.
+    fn max_len(&self, props: &Props, key: &str) -> Option<Len> {
+        if self.string(props, key).is_some_and(|s| s.trim().eq_ignore_ascii_case("none")) {
+            return Some(Len::Auto);
+        }
+        self.len(props, key)
+    }
+
+    /// O autor fixou este eixo? `auto` é o padrão do CSS: conta como não ter a prop (imagem e vetor
+    /// mantêm a proporção natural).
+    fn sized(&self, props: &Props, key: &str) -> bool {
+        self.get(props, key).is_some_and(|v| !matches!(&v, Value::Str(s) if s.trim().eq_ignore_ascii_case("auto")))
+    }
+
     fn color(&self, props: &Props, key: &str) -> Option<Rgba> {
         let s = self.string(props, key)?;
         let c = parse_color(&s);

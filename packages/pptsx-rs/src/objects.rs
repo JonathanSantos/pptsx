@@ -417,7 +417,8 @@ pub enum ChartKind {
 #[derive(Clone, Debug)]
 pub struct Series {
     pub name: String,
-    pub values: Vec<f64>,
+    /// None = ponto vazio (`null` do autor): sem `<c:pt>` no XML, lacuna na linha, sem barra.
+    pub values: Vec<Option<f64>>,
     pub points: Vec<(f64, f64)>,
     pub color: Rgba,
     /// combo: desenhada como linha (senão barra).
@@ -575,10 +576,14 @@ fn str_ref(formula: &str, items: &[String]) -> String {
     out
 }
 
-fn num_ref(formula: &str, values: &[f64]) -> String {
+/// O ponto vazio não tem `<c:pt>`: com `dispBlanksAs="gap"`, o PowerPoint deixa a lacuna (um `<c:v>` 0 desenharia
+/// o ponto no zero).
+fn num_ref(formula: &str, values: &[Option<f64>]) -> String {
     let mut out = format!("<c:numRef><c:f>{}</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"{}\"/>", esc(formula), values.len());
     for (i, v) in values.iter().enumerate() {
-        let _ = write!(out, "<c:pt idx=\"{i}\"><c:v>{}</c:v></c:pt>", num(*v));
+        if let Some(v) = v {
+            let _ = write!(out, "<c:pt idx=\"{i}\"><c:v>{}</c:v></c:pt>", num(*v));
+        }
     }
     out.push_str("</c:numCache></c:numRef>");
     out
@@ -590,8 +595,8 @@ fn series_refs(spec: &ChartSpec, i: usize) -> (String, String, String) {
     if spec.kind == ChartKind::Scatter {
         let (cx, cy) = (col_letter(2 * i), col_letter(2 * i + 1));
         let n = s.points.len();
-        let xs: Vec<f64> = s.points.iter().map(|p| p.0).collect();
-        let ys: Vec<f64> = s.points.iter().map(|p| p.1).collect();
+        let xs: Vec<Option<f64>> = s.points.iter().map(|p| Some(p.0)).collect();
+        let ys: Vec<Option<f64>> = s.points.iter().map(|p| Some(p.1)).collect();
         let tx = format!("<c:tx>{}</c:tx>", str_ref(&format!("Sheet1!${cy}$1"), std::slice::from_ref(&s.name)));
         return (tx, format!("<c:xVal>{}</c:xVal>", num_ref(&format!("Sheet1!${cx}$2:${cx}${}", n + 1), &xs)), format!("<c:yVal>{}</c:yVal>", num_ref(&format!("Sheet1!${cy}$2:${cy}${}", n + 1), &ys)));
     }
@@ -631,8 +636,11 @@ pub fn chart_workbook(spec: &ChartSpec) -> Vec<u8> {
         put(0, 0, inline("A1", ""));
         for (i, s) in spec.series.iter().enumerate() {
             put(0, i + 1, inline(&format!("{}1", col_letter(i + 1)), &s.name));
+            // Ponto vazio = célula vazia na planilha, como no Excel.
             for (k, v) in s.values.iter().enumerate() {
-                put(k + 1, i + 1, number(k + 1, i + 1, *v));
+                if let Some(v) = v {
+                    put(k + 1, i + 1, number(k + 1, i + 1, *v));
+                }
             }
         }
         for (k, cat) in spec.categories.iter().enumerate() {
@@ -964,8 +972,8 @@ mod label_tests {
             kind,
             categories: vec!["A".into()],
             series: vec![
-                Series { name: "escura".into(), values: vec![1.0], points: Vec::new(), color: c("#2A2F9E"), line: false, secondary: false },
-                Series { name: "clara".into(), values: vec![2.0], points: Vec::new(), color: c("#E6E0EC"), line: false, secondary: false },
+                Series { name: "escura".into(), values: vec![Some(1.0)], points: Vec::new(), color: c("#2A2F9E"), line: false, secondary: false },
+                Series { name: "clara".into(), values: vec![Some(2.0)], points: Vec::new(), color: c("#E6E0EC"), line: false, secondary: false },
             ],
             point_colors: vec![c("#2A2F9E"), c("#E6E0EC")],
             legend: None,
@@ -1047,5 +1055,22 @@ mod label_tests {
         let pie = chart_xml(&spec(ChartKind::Pie { hole: None }), "pt-BR");
         assert_eq!(pie.matches("<c:dLbl>").count(), 0);
         assert!(pie.contains("<c:dLblPos val=\"bestFit\"/>"));
+    }
+
+    /// O `null` do autor virava `<c:v>0</c:v>` (a linha caía ao zero): agora o ponto não tem `<c:pt>` e a célula
+    /// da planilha fica vazia, e o `dispBlanksAs="gap"` deixa a lacuna.
+    #[test]
+    fn empty_points_leave_a_gap_in_the_xml_and_the_sheet() {
+        use std::io::Read;
+        let base = spec(ChartKind::Line);
+        let series = vec![Series { values: vec![Some(1.0), None, Some(3.0)], ..base.series[0].clone() }];
+        let s = ChartSpec { categories: vec!["a".into(), "b".into(), "c".into()], series, ..base };
+        let xml = chart_xml(&s, "pt-BR");
+        assert!(xml.contains("<c:ptCount val=\"3\"/><c:pt idx=\"0\"><c:v>1</c:v></c:pt><c:pt idx=\"2\"><c:v>3</c:v></c:pt>"), "{xml}");
+        assert!(xml.contains("<c:dispBlanksAs val=\"gap\"/>") && !xml.contains("NaN"), "{xml}");
+        let mut sheet = String::new();
+        zip::ZipArchive::new(std::io::Cursor::new(chart_workbook(&s))).expect("xlsx é zip").by_name("xl/worksheets/sheet1.xml").expect("planilha").read_to_string(&mut sheet).expect("xml");
+        assert!(sheet.contains("<c r=\"B2\"><v>1</v></c>") && sheet.contains("<c r=\"B4\"><v>3</v></c>"), "{sheet}");
+        assert!(!sheet.contains("r=\"B3\""), "a célula do ponto vazio não existe: {sheet}");
     }
 }

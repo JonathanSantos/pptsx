@@ -504,7 +504,7 @@ fn chart(out: &mut String, fonts: &Fonts, p: &Placed, spec: &ChartSpec, opacity:
     let plot = Frame { x: f.x + spec.size * 2.5, y: f.y + top, w: (f.w - spec.size * 3.0).max(1.0), h: (f.h - top - bottom - spec.size * 1.5).max(1.0) };
     if let ChartKind::Pie { hole } = spec.kind {
         let Some(s) = spec.series.first() else { return };
-        let total: f64 = s.values.iter().filter(|v| **v > 0.0).sum();
+        let total: f64 = s.values.iter().flatten().filter(|v| **v > 0.0).sum();
         let (cx, cy) = (f.x + f.w / 2.0, plot.y + plot.h / 2.0);
         let r = plot.h.min(f.w) / 2.0;
         let mut angle = -std::f64::consts::FRAC_PI_2;
@@ -518,6 +518,8 @@ fn chart(out: &mut String, fonts: &Fonts, p: &Placed, spec: &ChartSpec, opacity:
             id
         });
         for (i, v) in s.values.iter().enumerate() {
+            // Fatia vazia não existe no arquivo (sem `<c:pt>`): nada a desenhar.
+            let Some(v) = v else { continue };
             let sweep = if total > 0.0 { v.max(0.0) / total * std::f64::consts::TAU } else { 0.0 };
             let (a0, a1) = (angle, angle + sweep);
             let pt = |a: f64| (cx + r * a.cos() as f32, cy + r * a.sin() as f32);
@@ -573,13 +575,13 @@ fn chart(out: &mut String, fonts: &Fonts, p: &Placed, spec: &ChartSpec, opacity:
         "percentStacked" => Vec::new(),
         "stacked" => (0..n)
             .flat_map(|j| {
-                let values: Vec<f64> = primary.iter().map(|&i| spec.series[i].values.get(j).copied().unwrap_or(0.0)).collect();
+                let values: Vec<f64> = primary.iter().map(|&i| spec.series[i].values.get(j).copied().flatten().unwrap_or(0.0)).collect();
                 [values.iter().filter(|v| **v > 0.0).sum::<f64>(), values.iter().filter(|v| **v < 0.0).sum::<f64>()]
             })
             .collect(),
-        _ => primary.iter().flat_map(|&i| spec.series[i].values.iter().copied().chain(spec.series[i].points.iter().map(|p| p.1))).collect(),
+        _ => primary.iter().flat_map(|&i| spec.series[i].values.iter().flatten().copied().chain(spec.series[i].points.iter().map(|p| p.1))).collect(),
     };
-    let sum_at = |j: usize| primary.iter().map(|&i| spec.series[i].values.get(j).copied().unwrap_or(0.0).max(0.0)).sum::<f64>();
+    let sum_at = |j: usize| primary.iter().map(|&i| spec.series[i].values.get(j).copied().flatten().unwrap_or(0.0).max(0.0)).sum::<f64>();
     let scale = scale_of(&range_values, &spec.y_axis, percent.then_some(Scale { min: 0.0, max: 1.0, step: 0.25 }));
     let (min, max) = (scale.min, scale.max);
     let span = (max - min).max(1e-9);
@@ -629,6 +631,8 @@ fn chart(out: &mut String, fonts: &Fonts, p: &Placed, spec: &ChartSpec, opacity:
     for (k, &i) in bars.iter().enumerate() {
         let s = &spec.series[i];
         for (j, raw) in s.values.iter().enumerate() {
+            // Ponto vazio: sem barra e sem rótulo, como no arquivo.
+            let Some(raw) = raw else { continue };
             let v = if grouping == "percentStacked" { raw / sum_at(j).max(1e-9) } else { *raw };
             let (slot, count) = if stacked { (0, 1) } else { (k, bars.len()) };
             let thick = band * 0.6 / count as f32;
@@ -647,7 +651,7 @@ fn chart(out: &mut String, fonts: &Fonts, p: &Placed, spec: &ChartSpec, opacity:
         }
     }
     // Eixo secundário do combo: escala própria (valueAxisOf com as séries secundárias).
-    let secondary_values: Vec<f64> = spec.series.iter().filter(|s| s.secondary).flat_map(|s| s.values.iter().copied()).collect();
+    let secondary_values: Vec<f64> = spec.series.iter().filter(|s| s.secondary).flat_map(|s| s.values.iter().flatten().copied()).collect();
     let secondary = scale_of(&secondary_values, &spec.y2_axis, None);
     let (secondary_min, secondary_max) = (secondary.min, secondary.max);
     // Scatter: eixo x pela escala de todos os pontos (scatterSvg xScale).
@@ -667,35 +671,37 @@ fn chart(out: &mut String, fonts: &Fonts, p: &Placed, spec: &ChartSpec, opacity:
             continue;
         }
         let y_at = |v: f64| if s.secondary { plot.bottom() - ((v - secondary_min) / (secondary_max - secondary_min).max(1e-9)) as f32 * plot.h } else { y_of(v) };
-        let values: Vec<f64> = s
-            .values
-            .iter()
-            .enumerate()
-            .map(|(j, v)| if grouping == "stacked" { area_base[j] + v } else { *v })
-            .collect();
-        let pts: Vec<(f32, f32)> = values.iter().enumerate().map(|(j, v)| (plot.x + band * (j as f32 + 0.5), y_at(*v))).collect();
-        let list: Vec<String> = pts.iter().map(|(x, y)| format!("{x:.2},{y:.2}")).collect();
+        let x_at = |j: usize| plot.x + band * (j as f32 + 0.5);
         if matches!(spec.kind, ChartKind::Area { .. }) {
-            let floor: Vec<String> = (0..values.len()).rev().map(|j| format!("{:.2},{:.2}", plot.x + band * (j as f32 + 0.5), y_of(if grouping == "stacked" { area_base[j] } else { 0.0 }))).collect();
+            // Área: o ponto vazio desce ao zero, como o PowerPoint desenha a área com lacuna.
+            let values: Vec<f64> = s.values.iter().enumerate().map(|(j, v)| v.unwrap_or(0.0) + if grouping == "stacked" { area_base[j] } else { 0.0 }).collect();
+            let list: Vec<String> = values.iter().enumerate().map(|(j, v)| format!("{:.2},{:.2}", x_at(j), y_at(*v))).collect();
+            let floor: Vec<String> = (0..values.len()).rev().map(|j| format!("{:.2},{:.2}", x_at(j), y_of(if grouping == "stacked" { area_base[j] } else { 0.0 }))).collect();
             let _ = write!(out, "<polygon points=\"{} {}\" {}/>", list.join(" "), floor.join(" "), color(s.color.with_alpha(0.85), opacity));
             if grouping == "stacked" {
-                area_base = values.clone();
+                area_base = values;
             }
-        } else {
+            continue;
+        }
+        // Linha: o ponto vazio a quebra em trechos (`dispBlanksAs="gap"` no arquivo).
+        let pts: Vec<Option<(f32, f32)>> = s.values.iter().enumerate().map(|(j, v)| v.map(|v| (x_at(j), y_at(v)))).collect();
+        for run in pts.split(Option::is_none).filter(|run| !run.is_empty()) {
+            let list: Vec<String> = run.iter().flatten().map(|(x, y)| format!("{x:.2},{y:.2}")).collect();
             let _ = write!(out, "<polyline points=\"{}\" fill=\"none\" stroke=\"#{}\" stroke-width=\"2\" stroke-opacity=\"{opacity:.3}\"/>", list.join(" "), s.color.hex());
-            if spec.markers {
-                for (x, y) in &pts {
-                    let _ = write!(out, "<circle cx=\"{x:.2}\" cy=\"{y:.2}\" r=\"2.5\" {}/>", color(s.color, opacity));
-                }
+        }
+        if spec.markers {
+            for (x, y) in pts.iter().flatten() {
+                let _ = write!(out, "<circle cx=\"{x:.2}\" cy=\"{y:.2}\" r=\"2.5\" {}/>", color(s.color, opacity));
             }
-            if spec.labels {
-                let dy = match spec.label_position {
-                    Some(LabelPosition::Center) => small * 0.35,
-                    Some(LabelPosition::Inside) => small + 3.0,
-                    _ => -5.0,
-                };
-                labels.extend(pts.iter().zip(&s.values).map(|((x, y), v)| ValueLabel { text: value_text(spec, *v, locale), x: *x, y: y + dy, anchor: 0.5, color: spec.label_text_color() }));
-            }
+        }
+        if spec.labels {
+            let dy = match spec.label_position {
+                Some(LabelPosition::Center) => small * 0.35,
+                Some(LabelPosition::Inside) => small + 3.0,
+                _ => -5.0,
+            };
+            let points = pts.iter().zip(&s.values).filter_map(|(p, v)| Some(((*p)?, (*v)?)));
+            labels.extend(points.map(|((x, y), v)| ValueLabel { text: value_text(spec, v, locale), x, y: y + dy, anchor: 0.5, color: spec.label_text_color() }));
         }
     }
     for l in &labels {
