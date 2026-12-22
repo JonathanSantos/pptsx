@@ -465,7 +465,9 @@ fn skill_bins_bundle_other_systems_with_launchers() {
     assert!(md.contains("## Binários por sistema") && md.contains("`x86_64-pc-windows-msvc`"), "{md}");
     #[cfg(unix)]
     {
-        // Aqui (sem binário deste sistema na pasta) o lançador cai no bin/pptsx-rs de quem gerou.
+        // Sem o binário deste sistema na pasta (num Linux x86_64 seria o de mentira daqui), o lançador cai no
+        // bin/pptsx-rs de quem gerou.
+        fs::remove_dir_all(p.path("sk/bin/x86_64-unknown-linux-gnu")).expect("tirar o binário de mentira");
         let out = Command::new(p.path("sk/bin/pptsx")).arg("--version").output().expect("lançador roda");
         assert!(String::from_utf8_lossy(&out.stdout).starts_with("pptsx-rs "), "{out:?}");
     }
