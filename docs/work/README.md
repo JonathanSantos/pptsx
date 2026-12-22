@@ -44,7 +44,7 @@ Contratos em código: `src/core/types.ts` (tipos) e `src/core/defaults.ts` (padr
 
 ## O que entra no núcleo (M17)
 
-O repositório é um monorepo: `packages/pptsx` (núcleo), `packages/ds-kit` (`@pptsx/ds-kit`) e `packages/ds-base` (`@pptsx/ds-base`).
+O repositório tem o motor em `packages/pptsx-rs` (com o `@pptsx/ds-kit` embutido em `assets/ds-kit/`) e o DS de exemplo em `examples/ds-base`. Os pacotes em TS/Node de que os marcos M1–M19 falam (`packages/pptsx`, `packages/ds-kit`, `packages/ds-base`) saíram do repositório em dez/2026: o que abaixo cita `npm`, `pptsx-ds` ou esses caminhos é histórico.
 
 - **Critério:** se uma funcionalidade só faz sentido com uma marca, **não entra no núcleo**. Tokens, tema pronto, layouts de slide e componentes são de um DS. O núcleo tem primitivas, CSS, layout, ajuste, diagnósticos, arquivo PPTX (inclusive o *contrato* `Theme` e `defineLayout`, que são recursos do arquivo), CLI, lint da engine, preview, MCP e os ganchos.
 - **Gancho, não exceção:** se o núcleo precisa saber o nome de um componente para funcionar, falta um gancho genérico (`defineComponent`, `LintRule`, `renderFragment`, `defineDs`…). Um DS nunca importa `pptsx/src/...`; o que ele precisar e for genérico vira API pública do núcleo (como `mapResponsive`, `toHexColor`, `buildOverview` no M17).

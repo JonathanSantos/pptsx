@@ -1,0 +1,9 @@
+{
+  "name": "@pptsx/ds-base",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Design system de exemplo sobre o pptsx: tokens, tema, layouts, componentes, regras de marca e decks.",
+  "license": "MIT",
+  "type": "module",
+  "exports": "./src/index.ts"
+}

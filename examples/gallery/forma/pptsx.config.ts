@@ -1,6 +1,6 @@
 import { defaultFontFaces, defineConfig } from 'pptsx';
 
-const INTER = '../../../packages/ds-base/fonts/inter';
+const INTER = '../../ds-base/fonts/inter';
 const DIN = '/System/Library/Fonts/Supplemental/DIN Condensed Bold.ttf';
 
 // A DIN Condensed só tem a face bold: ela responde pelos dois pesos.

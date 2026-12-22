@@ -1,7 +1,7 @@
 # O motor é o binário em Rust (packages/pptsx-rs) e o CI é só dele: build, clippy sem avisos e os testes
 # (unitários, grupo de fit, diagnósticos e os decks dourados de fixtures/), em Linux, Windows e macOS, os três
-# sistemas para os quais a Release publica o binário. Não precisa de Node: o design system de exemplo é
-# resolvido pelo `workspaces` do package.json e o @pptsx/ds-kit é embutido no binário.
+# sistemas para os quais a Release publica o binário. Não precisa de Node: o design system de exemplo
+# (examples/ds-base) é importado pelo caminho e o @pptsx/ds-kit é embutido no binário.
 # Roda uma vez por commit: no push da main e em cada PR. Tags não disparam o CI: o workflow Release confere
 # que este CI já passou no mesmo commit (pelo nome "CI": não renomeie). Um sistema vermelho bloqueia a Release.
 name: CI
@@ -89,6 +89,6 @@ jobs:
             [ -f "$deck/dist/$f" ] || { echo "::error::o build não gravou $f"; ls -R "$deck/dist"; exit 1; }
           done
           ds="$base/com ds"
-          "$skill_bin" init "$ds" --ds "$GITHUB_WORKSPACE/packages/ds-base"
+          "$skill_bin" init "$ds" --ds "$GITHUB_WORKSPACE/examples/ds-base"
           "$skill_bin" build "$ds/deck.tsx" --size 16x9 --out "$ds/dist"
           "$skill_bin" lint "$ds/deck.tsx" --size 16x9

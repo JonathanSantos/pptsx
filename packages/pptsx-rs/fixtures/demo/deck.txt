@@ -1,1 +1,1 @@
-packages/ds-base/examples/demo.tsx
+examples/ds-base/examples/demo.tsx

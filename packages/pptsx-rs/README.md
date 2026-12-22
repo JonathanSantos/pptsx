@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="../pptsx/docs/readme/brand/logo-dark.svg">
-    <img src="../pptsx/docs/readme/brand/logo-light.svg" height="64" alt="pptsx">
+    <source media="(prefers-color-scheme: dark)" srcset="../../docs/readme/brand/logo-dark.svg">
+    <img src="../../docs/readme/brand/logo-light.svg" height="64" alt="pptsx">
   </picture>
 </p>
 
@@ -33,22 +33,22 @@
 
 <br>
 
-**Este é o motor principal do pptsx.** Ele nasceu como port do [pacote em TypeScript](../pptsx/README.md), que hoje é legado: o que é novo entra aqui e não precisa ser portado para lá. O binário não depende de Node nem de `npm` para nada do fluxo de quem **usa** ou **cria** um design system: `pptsx` e `@pptsx/ds-kit` são módulos de dentro dele, os tipos do editor saem de `pptsx-rs init`/`types` e a skill de um DS sai de `pptsx-rs skill`. As fixtures de `fixtures/` (a saída do TS em sete decks) continuam em `cargo test` como regressão estática.
+**Este é o motor principal do pptsx.** Ele nasceu como port de um pacote em TypeScript, que saiu do repositório em dezembro de 2026 (está no histórico do git, até o commit `6d6c79d`). O binário não depende de Node nem de `npm` para nada do fluxo de quem **usa** ou **cria** um design system: `pptsx` e `@pptsx/ds-kit` são módulos de dentro dele, os tipos do editor saem de `pptsx-rs init`/`types` e a skill de um DS sai de `pptsx-rs skill`. As fixtures de `fixtures/` (a saída do TS em sete decks) continuam em `cargo test` como regressão estática.
 
 <table>
 <tr>
 <td width="33%" valign="top">
-<img src="../pptsx/docs/readme/brand/icon-native.svg" width="44" alt=""><br>
+<img src="../../docs/readme/brand/icon-native.svg" width="44" alt=""><br>
 <b>Um arquivo, zero runtime</b><br>
 <sub>Baixe o binário do seu sistema e rode. O deck <code>.tsx</code> e o design system são interpretados por um avaliador próprio; os tipos para o editor e o <code>@pptsx/ds-kit</code> vêm de dentro do binário.</sub>
 </td>
 <td width="33%" valign="top">
-<img src="../pptsx/docs/readme/brand/icon-diagnostics.svg" width="44" alt=""><br>
+<img src="../../docs/readme/brand/icon-diagnostics.svg" width="44" alt=""><br>
 <b>Layout de verdade</b><br>
 <sub>Port do Yoga 3.2.1, motor de grid próprio, emissor OOXML direto e diagnósticos com <code>path</code> e causa. Sete decks dourados em <code>cargo test</code> seguram a saída contra regressão.</sub>
 </td>
 <td width="33%" valign="top">
-<img src="../pptsx/docs/readme/brand/icon-agents.svg" width="44" alt=""><br>
+<img src="../../docs/readme/brand/icon-agents.svg" width="44" alt=""><br>
 <b>Feito para agentes</b><br>
 <sub>Servidor MCP com <code>build</code>, <code>diagnose</code>, <code>preview</code>, <code>lint</code>, <code>guide</code> e <code>schema</code>. O <code>mcp.json</code> do Copilot ou do Claude Code aponta direto para o executável.</sub>
 </td>
@@ -94,8 +94,9 @@ cargo build --release          # na raiz do monorepo (workspace) ou em packages/
 
 ```bash
 bin=.github/skills/pptsx/bin/pptsx-rs
-$bin init meu-deck                                 # deck.tsx, tsconfig.json, pptsx.config.ts, assets/ e os tipos do pptsx
-$bin init meu-deck --ds ../ds/src/index.ts         # o mesmo, com o deck já usando um design system
+$bin init meu-deck                                 # deck.tsx (com o @pptsx/ds do binário), tsconfig.json, pptsx.config.ts, assets/ e os tipos
+$bin init meu-deck --ds ../ds/src/index.ts         # o mesmo, com o deck usando outro design system
+$bin init meu-deck --no-ds                         # o deck só com primitivas
 $bin build meu-deck/deck.tsx --size 16x9,4x3       # .pptx + PNG por slide + overview + diagnósticos
 ```
 
@@ -245,6 +246,10 @@ Para cada `defineComponent<XProps>(meta, fn)` dos módulos do DS, o binário ach
 - Acha o `defineComponent` numa `const`, no valor de uma chave de objeto e no retorno de uma fábrica; a função pode ser inline, declarada, ou devolvida por uma fábrica (`view(theme)`).
 - Sem argumento de tipo, vale a anotação do 1º parâmetro da função. Um `schema` passado ao `createDs` pelo autor do DS vence o lido dos tipos.
 
+### `@pptsx/ds`: o design system do binário
+
+[`assets/ds/`](assets/ds) é um DS neutro escrito em TSX só com a API pública de `pptsx` e do `@pptsx/ds-kit`, embutido no binário como o kit: `import { Cover, Content, Stats } from '@pptsx/ds'` resolve em qualquer pasta, sem config. `brand({ accent, mode, org, font })` devolve os mesmos componentes com os tokens de uma marca, e o `Deck` dele leva o tema ao arquivo por `<Deck theme>`. O `init` parte do `starter.tsx` dele, a `skill` sem `--ds` o documenta em `references/ds.md`, e `init`/`types` gravam os fontes em `.pptsx/types/@pptsx/ds/` para o editor (os tipos são os do módulo que roda). Cada componente confere as próprias props (`guard.ts`): nome errado ou faltando é erro com o conserto. Os testes de ponta a ponta ficam em `tests/ds_builtin.rs`.
+
 ### `init --ds` e `skill --ds`
 
 `pptsx-rs init <pasta> --ds <caminho|pasta|pacote>` cria o deck com um slide por componente do DS que tem caso de catálogo, a config que o registra e o tsconfig.
@@ -276,11 +281,11 @@ pptsx-rs build <deck.tsx> [--size 16x9,4x3] [--out dist/] [--lang pt-BR] [--line
                [--preview native|none] [--preview-width 1280] [--embed-fonts] [--watch] [--serve [--port 4173]]
 pptsx-rs check <deck.tsx> [--size 16x9] [--debug] [--json]      diagnósticos (e frames em pt, com --debug)
 pptsx-rs lint  <deck.tsx> [--size 16x9,4x3] [--json]            regras da engine e dos DS da config
-pptsx-rs init  [pasta] [--ds <caminho|pacote>] [--force] [--json]
+pptsx-rs init  [pasta] [--ds <caminho|pacote> | --no-ds] [--force] [--json]
 pptsx-rs lint  <deck.tsx> [--size 16x9,4x3] [--json] [--verbose] regras da engine e dos DS da config
-pptsx-rs init  [pasta] [--ds <pacote|caminho>] [--force] [--json]
+pptsx-rs init  [pasta] [--ds <pacote|caminho> | --no-ds] [--force] [--json]
                                                                 deck.tsx, tsconfig.json (+ typeRoots dos tipos), pptsx.config.ts,
-                                                                assets/ e .pptsx/types; com --ds, o deck já usa o DS
+                                                                assets/ e .pptsx/types; o deck usa o @pptsx/ds (--ds: outro DS; --no-ds: primitivas)
 pptsx-rs types [pasta]                                          (re)grava os tipos do pptsx e do @pptsx/ds-kit e o typeRoots
 pptsx-rs skill [--out <pasta>] [--name <nome>] [--description <texto>] [--ds <caminho|pacote>]
                [--bin <binário> | --no-bin]                     a pasta da skill (SKILL.md, references/, mcp/, bin/);
@@ -297,7 +302,7 @@ pptsx-rs mcp   [--ds <caminho|pacote>]...                       servidor MCP por
 | `--embed-fonts` | embute no arquivo as fontes do autor que o deck usa (EOT, como o PowerPoint exige); também `embedFonts: true` na config |
 | `--watch` | refaz o build quando o deck, a config ou um módulo importado muda; cada build num processo filho, memória de volta a zero |
 | `--serve` | o preview ao vivo do pptsx no navegador (slides em SVG, diagnósticos, clique destaca o nó, atualização por SSE); implica `--watch` |
-| `--json` | em `check` e `lint`, só o JSON no stdout |
+| `--json` | em `check` e `lint`, só o JSON no stdout, também quando o deck não avalia (um diagnóstico `error` no slide 0) |
 | `--verbose` | em `lint`, mostra também os achados do design system (`"origin": "ds"`), que o resumo em texto omite |
 
 Os `.pptx` abrem e exportam no Keynote (`scripts/keynote-export.sh` do repositório): tabelas com mesclagem e ícones, gráficos de todos os tipos, `Path`, ícones, sombra, rotação, paginação, imagem de fundo, layouts com placeholders e conteúdo fixo. A validação no PowerPoint fica com o dono do projeto.
@@ -341,7 +346,7 @@ Binário: **6,1 MB**: 1,6 MB são as quatro Liberation Sans embutidas, e o resto
 <summary><b>Como a regressão é testada</b> (fixtures douradas)</summary>
 <br>
 
-`fixtures/` guarda a saída de referência de sete decks de exemplo (`hello`, `layout-test`, `overflow`, `demo`, `charts`, `showcase`, `long-list`, em 16x9 e 4x3): o `diagnostics.json` e os `slideN.xml`/`chartN.xml` crus de cada `.pptx`, gravados uma vez pelo pptsx em TS. `cargo test` roda o binário nesses decks e compara, em `tests/golden.rs`, forma a forma: frames, caminhos e `srcRect` com tolerância de 2 EMU, texto com as quebras, corpo, peso e cor de cada trecho, preenchimento e contorno, células de tabela com bordas, e os gráficos (valores, título, estilo de texto, linhas dos eixos). Os diagnósticos comparam código, severidade, tamanho, slide, path e mensagem. As fixtures são **estáticas**: o CI não as regenera. Se um teste dourado quebrar, é regressão até prova em contrário; uma mudança de saída intencional regrava a fixture no mesmo commit, com o porquê (`scripts/golden.sh` ainda as gera com o TS, enquanto ele existir no repositório). Os decks `demo` e `showcase` importam `@pptsx/ds-base` pelo `node_modules` do monorepo: é a única coisa do `cargo test` que pede `npm ci` + `npm run build`.
+`fixtures/` guarda a saída de referência de sete decks de exemplo (`hello`, `layout-test`, `overflow`, `demo`, `charts`, `showcase`, `long-list`, em 16x9 e 4x3): o `diagnostics.json` e os `slideN.xml`/`chartN.xml` crus de cada `.pptx`, gravados uma vez pelo pptsx em TS. `cargo test` roda o binário nesses decks e compara, em `tests/golden.rs`, forma a forma: frames, caminhos e `srcRect` com tolerância de 2 EMU, texto com as quebras, corpo, peso e cor de cada trecho, preenchimento e contorno, células de tabela com bordas, e os gráficos (valores, título, estilo de texto, linhas dos eixos). Os diagnósticos comparam código, severidade, tamanho, slide, path e mensagem. As fixtures são **estáticas**: o CI não as regenera. Se um teste dourado quebrar, é regressão até prova em contrário; o TS que as gravou saiu do repositório, então não há como regravá-las: uma mudança de saída intencional edita a fixture à mão no mesmo commit, com o porquê. Os decks ficam em `examples/` (o `deck.txt` de cada fixture dá o caminho); `demo`, `charts`, `showcase` e `long-list` importam o DS de exemplo de `examples/ds-base/src/index.ts`, pelo caminho, e o `cargo test` não pede Node.
 </details>
 
 ## Como funciona
@@ -356,7 +361,7 @@ deck.tsx ─oxc_parser─► AST ─avaliador do subconjunto─► árvore de el
 ```
 
 <details>
-<summary><b>Os módulos</b> (e o arquivo do legado em TS de que cada um nasceu)</summary>
+<summary><b>Os módulos</b> (e o arquivo do antigo pptsx em TS de que cada um nasceu)</summary>
 <br>
 
 | etapa | arquivo | o quê |
@@ -368,7 +373,9 @@ deck.tsx ─oxc_parser─► AST ─avaliador do subconjunto─► árvore de el
 | Container | `src/containers.rs` | `containers.ts`: passadas de resolve + layout sem fit até nada pendente (no máximo 3 níveis); resultado de cada função em cache por (slide, path, medida) |
 | texto | `src/text.rs` | porta de `src/text/*`: quebra gulosa, `textSafety` 0,97, hhea, shaping com kerning (rustybuzz), pesos numéricos, corpo por trecho |
 | layout | `src/yoga.rs`, `src/yoga_layout.rs`, `src/grid.rs`, `src/layout.rs` | port do Yoga 3.2.1 com a configuração do pptsx; árvore montada como `layout/tree.ts`; grid: porta do `grid.ts` (placement §8.5 e track sizing §11 do CSS Grid, com as contribuições min/max-content do `intrinsic.ts`) e cada item numa árvore Yoga do tamanho da área, como `grid-layout.ts`; fit de `fit/search.ts`; paginate; conectores; ordem de pintura CSS |
-| diagnósticos | `src/report.rs`, `src/diag.rs` | `fit/detect.ts`, `diagnostics.ts`, `policies.ts`, `table.ts`, `cause.ts` e `group.ts`: mesmos códigos, paths, mensagens e dados |
+| diagnósticos | `src/report.rs`, `src/diag.rs` | `fit/detect.ts`, `diagnostics.ts`, `policies.ts`, `table.ts`, `cause.ts` e `group.ts`: mesmos códigos, paths, mensagens e dados (mais a causa `flex-basis-0` do `flex={0}` numa linha) |
+| contraste | `src/contrast.rs` | `contrast-low` (só no Rust): o texto contra o que pinta antes dele e cobre a caixa, na ordem de pintura; fundo de imagem, degradê ou vetor não é medido |
+| leitura e espaço | `src/legibility.rs` | achados do `lint` no slide posicionado: `text-small` (com `target`), `slide-sparse`, `chart-cramped` |
 | vetor | `src/vector.rs` | `d` do SVG → M/L/C/Q/Z (arcos viram cúbicas); ícones SVG → custGeom, ou PNG pelo resvg |
 | objetos | `src/objects.rs` | tabela (merges, rich text, ícones, colunas pelo conteúdo) e gráficos (planilha embutida; rótulos com posição e cor por contraste com a série) |
 | gradiente | `src/gradient.rs` | `linear-gradient(…)` e `radial-gradient(circle, …)` do CSS → `<a:gradFill>` no arquivo e `<linearGradient>`/`<radialGradient>` no preview (vai além do pptsx em TS) |
@@ -376,10 +383,12 @@ deck.tsx ─oxc_parser─► AST ─avaliador do subconjunto─► árvore de el
 | emissão | `src/emit.rs`, `src/package.rs` | XML direto, sem pptxgenjs; tema, seções, notas, hyperlinks, layouts |
 | embed | `src/embed.rs` | `fonts/eot.ts` e `emit/embed.ts`: faces do autor usadas no deck viram `ppt/fonts/fontN.fntdata` em EOT, `<p:embeddedFontLst>` e `embedTrueTypeFonts`; `font-not-embeddable` para .otf/.ttc e fsType restrito |
 | preview | `src/preview.rs` | SVG por slide (texto em contorno, gráficos, imagens) → PNG pelo `resvg` |
+| PDF | `src/pdf.rs` | `build --pdf`: a árvore do `usvg` (o do resvg) do mesmo SVG → `pdf-writer`, uma página vetorial por slide visível (caminhos, degradês, recorte, opacidade, JPEG direto, PNG com SMask) |
 | preview ao vivo | `src/serve.rs` | `--serve`: HTTP + SSE em `std::net`, a página do TS em `assets/preview.html`, estado gravado pelo build filho |
 | init | `src/init.rs`, `src/types.rs` | arquivos do projeto novo, mesclas de tsconfig/package/.gitignore; os `.d.ts` do pptsx e do kit em `.pptsx/types/` |
 | DS | `src/dsinfo.rs`, `src/dsprops.rs` | o manifesto de um DS lido pelo avaliador (`init --ds`, `skill --ds`, `mcp --ds`) e o schema das props lido das interfaces TS com o `oxc` |
-| skill | `src/skill.rs` | a pasta da skill: `SKILL.md`, referências geradas do guia e do schema, `mcp/*.json`, o binário e, com `--ds`, o DS empacotado e o conteúdo próprio dele |
+| skill | `src/skill.rs` | a pasta da skill: `SKILL.md`, referências geradas do guia e do schema, `mcp/*.json`, o binário e, com `--ds`, o DS empacotado e o conteúdo próprio dele; `--verify`, `--force`, `--bins` (binários de outros sistemas e lançadores) |
+| limites | `src/limits.rs` | `limits --ds`: escada de comprimentos em cada prop de texto dos componentes, medida pelo `check` do próprio binário |
 | lint | `src/lint.rs` | regras da engine e as dos DS (funções JS da config, chamadas pelo avaliador) |
 | MCP | `src/mcp.rs` | JSON-RPC por stdio; guia e schema embutidos no binário |
 

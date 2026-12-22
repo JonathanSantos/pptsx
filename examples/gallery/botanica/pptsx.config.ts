@@ -1,6 +1,6 @@
 import { defaultFontFaces, defineConfig } from 'pptsx';
 
-const INTER = '../../../packages/ds-base/fonts/inter';
+const INTER = '../../ds-base/fonts/inter';
 const CASLON = '/System/Library/Fonts/Supplemental/BigCaslon.ttf';
 
 // A Big Caslon só tem uma face (Medium): ela responde por regular e bold.

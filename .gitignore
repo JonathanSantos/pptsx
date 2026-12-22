@@ -9,3 +9,6 @@ dist/
 
 # DS local de teste (não versionado)
 /packages/ds-orbit/
+
+# Tipos do editor gravados por `pptsx-rs types <pasta>`
+.pptsx/

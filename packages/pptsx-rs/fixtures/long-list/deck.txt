@@ -1,1 +1,1 @@
-packages/ds-base/examples/long-list.tsx
+examples/ds-base/examples/long-list.tsx

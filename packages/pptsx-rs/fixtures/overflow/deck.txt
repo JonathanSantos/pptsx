@@ -1,1 +1,1 @@
-packages/pptsx/examples/overflow.tsx
+examples/core/overflow.tsx

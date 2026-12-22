@@ -1,6 +1,6 @@
 import { defaultFontFaces, defineConfig } from 'pptsx';
 
-const INTER = '../../../packages/ds-base/fonts/inter';
+const INTER = '../../ds-base/fonts/inter';
 
 export default defineConfig({
   fonts: [

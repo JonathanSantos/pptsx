@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="packages/pptsx/docs/readme/brand/logo-dark.svg">
-    <img src="packages/pptsx/docs/readme/brand/logo-light.svg" height="72" alt="pptsx">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/brand/logo-dark.svg">
+    <img src="docs/readme/brand/logo-light.svg" height="72" alt="pptsx">
   </picture>
 </p>
 
@@ -80,6 +80,23 @@ dist/
 ```
 
 O `init` também grava os tipos para o editor: o VS Code confere e autocompleta as props sem `npm install`.
+
+O deck que o `init` cria não parte de caixas soltas: ele usa o `@pptsx/ds`, um design system neutro que vem dentro do binário. O import funciona em qualquer pasta, e a marca entra numa linha:
+
+```tsx
+import { brand, defineDeck } from '@pptsx/ds';
+
+const { Deck, Cover, Content, Stats } = brand({ accent: '#E30613', mode: 'dark', org: 'Aurora Logística' });
+
+export default defineDeck(() => (
+  <Deck>
+    <Cover title="Resultados do quarto trimestre" subtitle="Apresentação ao conselho" />
+    <Content title="Receita cresceu acima do custo" align="bottom">
+      <Stats items={[{ value: 'R$ 52,4 mi', label: 'Receita líquida' }, { value: '18,6%', label: 'Margem operacional' }]} />
+    </Content>
+  </Deck>
+));
+```
 
 ## O que ele faz
 
@@ -171,11 +188,10 @@ Os testes rodam sem Node: 67 unitários, 8 do grupo de fit e 7 que comparam deck
 pptsx/
 ├── packages/pptsx-rs/     o motor: src/, assets/ (guia, schema, tipos e ds-kit embutidos), fixtures/, docs/
 ├── site/                  a página "pptsx-rs por dentro" (GitHub Pages)
-├── packages/pptsx/        a implementação original em TypeScript e a marca (docs/readme/brand/); legado
-├── packages/ds-kit/       fontes TypeScript do kit de design systems; legado (o binário embute o que usa)
-├── packages/ds-base/      design system de exemplo, usado pelos decks de teste
-├── docs/                  spec, marcos e relatórios de trabalho
-└── scripts/               keynote-export.sh (validação visual) e geradores da marca
+├── examples/              decks e design systems de exemplo: core/ (primitivas), readme/, ds-base/ (o DS de
+│                          exemplo dos decks de teste), gallery/ (seis DS) e third-party-ds/
+├── docs/                  spec, marcos, relatórios de trabalho e a marca (readme/brand/)
+└── scripts/               keynote-export.sh (validação visual) e validacao-dono.sh
 ```
 
 ## Licença

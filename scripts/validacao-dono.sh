@@ -1,24 +1,25 @@
 #!/usr/bin/env bash
-# M18-9: gera em dist/validacao/ todos os decks da lista do dono (docs/work/VALIDACAO-DONO.md), 16x9 e 4x3,
-# com os PNGs de referência ao lado. Rode da raiz do repositório: scripts/validacao-dono.sh
+# Gera em dist/validacao/ os decks da lista do dono (docs/work/VALIDACAO-DONO.md), 16x9 e 4x3, com os PNGs
+# de referência ao lado, para abrir no PowerPoint e no Google Slides. Rode da raiz do repositório, depois de
+# `cargo build --release`: scripts/validacao-dono.sh
 set -euo pipefail
 OUT=dist/validacao
-PPTSX="node packages/pptsx/bin/pptsx.mjs"
+PPTSX=target/release/pptsx-rs
+[ -x "$PPTSX" ] || { echo "sem $PPTSX: rode cargo build --release" >&2; exit 1; }
 rm -rf "$OUT" && mkdir -p "$OUT"
-build() { $PPTSX build "$1" --size 16x9,4x3 --out "$OUT/$2" ${3:-} > /dev/null || true; echo "  $OUT/$2/"; }
+# Um deck com diagnóstico error sai com código 1 e grava o arquivo do mesmo jeito.
+build() { "$PPTSX" build "$1" --size 16x9,4x3 --out "$OUT/$2" ${3:-} > /dev/null || true; echo "  $OUT/$2/"; }
 echo "Decks para o PowerPoint e o Google Slides:"
-build packages/pptsx/examples/calibration.tsx calibracao --debug
-build packages/ds-base/examples/demo.tsx demo
-build packages/ds-base/examples/charts.tsx charts
-build packages/ds-base/examples/showcase.tsx showcase
-build packages/pptsx/examples/layout-test.tsx layout-test
-build packages/ds-base/examples/dados/graficos.tsx graficos
-build packages/ds-base/examples/dados/tabelas.tsx tabelas
-build packages/pptsx/examples/diagrams/formas.tsx formas
-build packages/pptsx/examples/diagrams/fluxo.tsx fluxo
-build packages/pptsx/examples/diagrams/icones.tsx icones
-build packages/ds-base/examples/texto/relatorio.tsx relatorio
-build packages/ds-base/examples/texto/pesos.tsx pesos "--embed-fonts"
-build packages/ds-base/examples/arquivo/arquivo.tsx arquivo
-node packages/ds-kit/bin/pptsx-ds.mjs catalog packages/ds-base/src/ds.ts --out "$OUT/catalogo" --fixtures "$OUT/catalogo/fixtures" --pptx > /dev/null && echo "  $OUT/catalogo/"
-echo "Pronto. Siga docs/work/VALIDACAO-DONO.md."
+build examples/core/calibration.tsx calibracao
+build examples/ds-base/examples/demo.tsx demo
+build examples/ds-base/examples/charts.tsx charts
+build examples/ds-base/examples/showcase.tsx showcase
+build examples/core/layout-test.tsx layout-test
+build examples/ds-base/examples/dados/graficos.tsx graficos
+build examples/ds-base/examples/dados/tabelas.tsx tabelas
+build examples/core/diagrams/formas.tsx formas
+build examples/core/diagrams/fluxo.tsx fluxo
+build examples/core/diagrams/icones.tsx icones
+build examples/ds-base/examples/texto/relatorio.tsx relatorio
+build examples/ds-base/examples/texto/pesos.tsx pesos "--embed-fonts"
+build examples/ds-base/examples/arquivo/arquivo.tsx arquivo

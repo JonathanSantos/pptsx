@@ -1,1 +1,1 @@
-packages/ds-base/examples/charts.tsx
+examples/ds-base/examples/charts.tsx
