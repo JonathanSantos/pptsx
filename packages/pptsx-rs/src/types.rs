@@ -4,9 +4,8 @@
 //! vão para `.pptsx/types/@pptsx/ds-kit/`, pelo mesmo `typeRoots`. Os originais ficam em
 //! `assets/pptsx-types/` e `assets/ds-kit/`; o `build.rs` só gera as listas.
 //!
-//! `typeRoots` e não `paths` (cli/types.ts do TS): o tsx segue o `paths` e carregaria o `.d.ts` no
-//! lugar do pacote se alguém rodasse o `pptsx` em Node nesta pasta; o `typeRoots` só o TypeScript lê e
-//! um `node_modules/pptsx` instalado vence. Como ele resolve só o nome do pacote, o `pptsx/jsx-runtime`
+//! `typeRoots` e não `paths`: só o TypeScript lê o `typeRoots`, e uma ferramenta que siga o `paths` carregaria
+//! o `.d.ts` como se fosse o módulo. Como ele resolve só o nome do pacote, o `pptsx/jsx-runtime`
 //! e o `pptsx/jsx-dev-runtime` saem como declarações ambientes (`jsx-shim.d.ts`) gerados dos próprios
 //! `.d.ts`, referenciados pela entrada do pacote (`entry.d.ts`).
 
@@ -47,7 +46,7 @@ fn embedded(rel: &str) -> &'static str {
     FILES.iter().find(|(r, _)| *r == rel).map(|(_, c)| *c).unwrap_or("")
 }
 
-/// Os dois módulos do JSX como `declare module`, importando do próprio `pptsx` o que importavam por caminho relativo (cli/types.ts jsxShimOf).
+/// Os dois módulos do JSX como `declare module`, importando do próprio `pptsx` o que importavam por caminho relativo.
 pub fn jsx_shim() -> String {
     // Pelo subcaminho do pacote e não por `'pptsx'`: a entrada do pacote não exporta `Primitive` nem
     // `ElementType`, e com eles sem resolver o `JSX.ElementType` vira erro (escondido pelo
@@ -115,6 +114,8 @@ pub fn write(dir: &Path) -> Result<usize, String> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     #[test]
@@ -123,6 +124,51 @@ mod tests {
         assert!(shim.contains("import type { Child, ElementType, Primitive, SlideElement } from 'pptsx/core/types.ts';"), "{shim}");
         assert!(!shim.contains("'../core/types.ts'"));
         assert!(FILES.iter().any(|(rel, _)| *rel == "core/types.d.ts"));
+    }
+
+    /// O arquivo de um import: o próprio (o `@pptsx/ds` vai como fonte), o `.d.ts` dele ou o `index.d.ts` da pasta.
+    fn declaration(import: &Path) -> Option<PathBuf> {
+        let candidates = [import.to_path_buf(), import.with_extension("").with_extension("d.ts"), import.join("index.d.ts")];
+        candidates.iter().filter(|p| p.is_file()).find_map(|p| std::fs::canonicalize(p).ok())
+    }
+
+    fn files_in(dir: &Path) -> Vec<PathBuf> {
+        let entries = std::fs::read_dir(dir).expect("pasta").flatten().map(|e| e.path());
+        entries.flat_map(|p| if p.is_dir() { files_in(&p) } else { vec![std::fs::canonicalize(p).expect("arquivo")] }).collect()
+    }
+
+    /// Um `.d.ts` que ninguém importa iria para todo projeto novo sem servir ao editor; um import sem arquivo
+    /// viraria `any` calado (o `skipLibCheck` esconde).
+    #[test]
+    fn every_type_file_is_reached_from_the_package_entry() {
+        let dir = std::env::temp_dir().join(format!("pptsx-rs-types-reach-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        write(&dir).expect("tipos gravados");
+        let core = std::fs::canonicalize(dir.join(TYPES_DIR)).expect("tipos do pptsx");
+        let import = regex::Regex::new(r#"(?:from|import)\s*\(?\s*['"](\.{1,2}|pptsx)/([^'"]+)['"]"#).expect("regex fixa");
+        // O kit e o DS do binário também podem importar um subcaminho do pptsx.
+        let mut pending: Vec<PathBuf> = files_in(&dir.join(DS_KIT_SCOPE_DIR));
+        pending.extend(["entry.d.ts", "jsx-shim.d.ts"].map(|name| core.join(name)));
+        let mut reached: Vec<PathBuf> = Vec::new();
+        while let Some(file) = pending.pop() {
+            if reached.contains(&file) {
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).expect("texto");
+            for found in import.captures_iter(&text) {
+                let from = if &found[1] == "pptsx" { core.clone() } else { file.parent().expect("pasta").join(&found[1]) };
+                let target = declaration(&from.join(&found[2]));
+                // `pptsx/jsx-runtime` é um módulo declarado no jsx-shim, sem arquivo.
+                assert!(target.is_some() || &found[1] == "pptsx", "{}: o import {} não tem arquivo", file.display(), &found[0]);
+                pending.extend(target);
+            }
+            reached.push(file);
+        }
+        // Só fontes do jsx-shim, que os traz por dentro.
+        let sources = ["jsx-runtime.d.ts", "jsx-dev-runtime.d.ts"].map(|name| core.join("jsx").join(name));
+        let unused: Vec<PathBuf> = files_in(&core).into_iter().filter(|f| f.to_string_lossy().ends_with(".d.ts") && !reached.contains(f) && !sources.contains(f)).collect();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(unused.is_empty(), "tipos que ninguém importa: {unused:?}");
     }
 
     #[test]
