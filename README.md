@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="pptsx-rs 1.1.3" src="https://img.shields.io/badge/pptsx--rs-1.1.3-4F5BFF?style=flat-square&labelColor=0B1020">
+  <img alt="pptsx-rs 1.2.0" src="https://img.shields.io/badge/pptsx--rs-1.2.0-4F5BFF?style=flat-square&labelColor=0B1020">
   <img alt="binário de 8 MB" src="https://img.shields.io/badge/bin%C3%A1rio-8%20MB-C246D8?style=flat-square&labelColor=0B1020">
   <a href="https://github.com/JonathanSantos/pptsx/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/JonathanSantos/pptsx/ci.yml?branch=main&style=flat-square&label=CI&labelColor=0B1020"></a>
   <img alt="macOS, Linux e Windows" src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-5%20alvos-FF6A3D?style=flat-square&labelColor=0B1020">

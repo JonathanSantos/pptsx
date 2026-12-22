@@ -1,7 +1,7 @@
 [package]
 name = "pptsx-rs"
 # A versão do produto: a tag da release tem de ser `v<esta versão>` (o gate do workflow Release confere).
-version = "1.1.3"
+version = "1.2.0"
 edition = "2024"
 # O mínimo do oxc 0.154: com um Rust mais antigo, o cargo diz isso em vez de falhar no meio de uma dependência.
 rust-version = "1.97"

@@ -2,7 +2,9 @@
 
 O motor do pptsx (binário único). As versões anteriores a este arquivo estão nos commits e nas releases do GitHub.
 
-## Não lançado
+## 1.2.0
+
+O pptsx agora é só o binário em Rust que interpreta o TSX: o motor em TypeScript saiu do projeto. É mais rápido e mais prático de compartilhar entre máquinas, porque é um arquivo só, sem Node nem `npm`. Quem já usava o binário não precisa trocar nada por causa disso.
 
 ### Novo
 - **`@pptsx/ds`: um design system neutro dentro do binário.** `import { Deck, Cover, Section, Content, Closing, Bullets, Stats, BigNumber, Columns, Steps, Quote, Split, Graph, DataTable } from '@pptsx/ds'` funciona em qualquer pasta, sem `init`, config ou instalação, em `16x9`, `4x3` e `wide`. `brand({ accent, mode: 'light' | 'dark', org, font })` devolve os mesmos componentes com os tokens de uma marca e grava as cores no tema do arquivo. Prop com nome errado ou faltando é `deck-error` com o conserto.
@@ -29,7 +31,25 @@ O motor do pptsx (binário único). As versões anteriores a este arquivo estão
 - Prop desconhecida com nome parecido com uma que existe (`fontsize`, `font-size`, `colour`, `bg`): o `css-not-emitted` pergunta "Você quis dizer `fontSize`?" e traz `data.suggestion`.
 - `<Chart>` com `kind` desconhecido, `data` que não é `{ categories, series }` ou sem uma das duas props é erro com a lista do que existe. Antes saía um placeholder cinza e só um aviso no stderr.
 
+### Corrigido
+- **O build não diz mais que deu certo quando um arquivo não foi gravado.** PNG, overview ou `diagnostics.json` que não grava é erro com o caminho e código de saída 1; o resto do build sai do mesmo jeito.
+- **O MCP `build` não devolve o relatório de um build anterior.** Quando o deck não avalia ou o relatório não grava, os diagnósticos são os do deck de agora e a lista de arquivos vem vazia.
+- O JSON do MCP `build` é válido com acento decomposto no caminho (como o macOS costuma gravar "apresentação").
+- O MCP `preview` aceita `params`, como `build` e `diagnose`: antes mostrava sempre o deck sem parâmetros.
+- `--watch` observa também os dados que o deck lê (`readCsv`, `readJson`, `node:fs`) e as imagens; com `--each`, os módulos importados; e uma config com erro, para o conserto dela refazer o build.
+- `localeCompare` ordena acentos como o português espera ("Água" antes de "Bahia") e aceita `numeric` e `sensitivity`; outra opção é erro em vez de ser ignorada.
+- `normalize('NFD')` (e as outras formas) funciona: antes devolvia o texto igual, e o truque de tirar acentos não tirava.
+- Regex com grupos com nome: `match.groups`, `$<nome>` no `replace` e o objeto de grupos na função.
+- A ajuda do `skill` mostra `--bins`, `--force` e `--verify`; o Rust mínimo para compilar é o 1.97 (o README dizia 1.85), e o `cargo` avisa.
+
+### Desempenho
+- O `build` com PNGs leva cerca de metade do tempo (deck de exemplo em dois tamanhos: 178 → 94 ms) com o binário otimizado para velocidade, que passa de 6,7 para 7,7 MB. Os arquivos gerados são idênticos.
+- Um deck de 100 slides usa 198 MB para desenhar os PNGs, e não 793 MB: as imagens saem em paralelo até o número de núcleos, e não uma thread por slide.
+
 ### Mudou
+- `init` e `types` gravam só os 32 arquivos de tipos do `pptsx` que o editor usa: saíram os 133 que descreviam o interior do motor em TypeScript. Num projeto que já existe, os antigos ficam na pasta, sem efeito.
+- `localeCompare` com uma opção que o motor não tem (`ignorePunctuation`, `caseFirst`) para o build com a posição; antes era ignorada. O idioma pedido continua sem efeito na ordem: vale a das línguas latinas em geral.
+- O `build` sai com 1 quando um arquivo de saída não grava (acima): um script que dependia do 0 vai notar.
 - **O `init` sem `--ds` cria um deck com o `@pptsx/ds`** (capa, seção, dois slides de conteúdo e encerramento) em vez do deck de duas telas com primitivas; `--no-ds` traz o antigo. O `tsconfig.json` e o `pptsx.config.ts` são os mesmos.
 - **A `skill` sem `--ds` documenta o `@pptsx/ds`**: o `SKILL.md` ganha a seção do design system, sai `references/ds.md` e os `mcp/*.json` passam `--ds @pptsx/ds`.
 - `init` e `types` gravam também os fontes do `@pptsx/ds` em `.pptsx/types/@pptsx/ds/`.
