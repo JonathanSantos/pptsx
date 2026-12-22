@@ -1,5 +1,7 @@
 # Contratos entre módulos
 
+> **Histórico.** Estes contratos são os do motor antigo: as pastas `src/…` daqui não existem mais. O motor em TypeScript saiu do projeto em dezembro de 2026; o atual é o binário em Rust, descrito no [README do crate](../../packages/pptsx-rs/README.md). As regras de comportamento (medida, ajuste, paginação, tabelas, gráficos) explicam de onde vieram as do motor atual; onde divergirem, vale o código e o [guia](../../packages/pptsx-rs/assets/agent-guide.md).
+
 Tipos: **`src/core/types.ts`** (fonte da verdade). Padrões: **`src/core/defaults.ts`**. Este arquivo define a **API pública de cada pasta** (o que o `index.ts` exporta) e as regras de comportamento. Quem implementa um módulo pode criar arquivos internos à vontade, mas só estas assinaturas são consumidas por outros módulos.
 
 Mudança de contrato: só o orquestrador. Agente que precisar de mudança para e reporta.

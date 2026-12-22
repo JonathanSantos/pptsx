@@ -1,5 +1,7 @@
 # Roadmap pós-MVP — M6 a M10
 
+> **Histórico.** Os marcos M6–M19 foram feitos sobre o motor antigo, e os caminhos e comandos com `npm` são os da época. O motor em TypeScript saiu do projeto em dezembro de 2026; o atual é o binário em Rust, descrito no [README do crate](../../../packages/pptsx-rs/README.md).
+
 Origem: `docs/work/reports/REVIEW-2026-10-13.md`. Cada marco segue o fluxo de `docs/work/README.md` (refinar → onda paralela → integração → validação → gate). As regras do `CLAUDE.md` continuam valendo: `src/core/*` só pelo orquestrador (tarefa `Mx-0`), um dono por pasta por onda, testes só pelo tester.
 
 | Marco | Tema | Por que primeiro | Paraleliza com |

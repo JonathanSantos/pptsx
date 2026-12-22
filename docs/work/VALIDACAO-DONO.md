@@ -1,6 +1,6 @@
 # Validação do dono — PowerPoint, Google Slides e o que não roda aqui
 
-Tudo o que ficou para o dono desde o M3, num arquivo só. A máquina de trabalho só tem o Keynote, onde tudo foi conferido; o que segue depende de PowerPoint, Google Slides, GitHub ou Copilot. **O que o dono reportar vira a última correção antes do gate do M18** (pptsx 1.0.0).
+Tudo o que ficou para o dono desde o M3, num arquivo só. A máquina de trabalho só tem o Keynote, onde foram conferidos os itens até o 1.23 (os novos da 1.2.0, 1.24 a 1.27, só na prévia do motor); o que segue depende de PowerPoint, Google Slides, GitHub ou Copilot. **O que o dono reportar vira correção antes da tag da 1.2.0.**
 
 ## Como gerar os arquivos
 
@@ -57,7 +57,15 @@ Grava em `dist/validacao/<deck>/` o `.pptx` em 16x9 e 4x3, o overview PNG e um P
 ### Catálogo (M18-3)
 | # | arquivo | o que olhar |
 |---|---|---|
-| 1.23 | `catalogo/<Componente>.16x9.pptx` | um slide por caso, com o rótulo `Componente · caso`; igual ao `catalogo/<Componente>.overview.png` |
+| 1.23 | `catalogo/deck.16x9.pptx` (o deck que o `init --ds` gera para o `ds-base`) | um slide por caso de cada componente; igual ao `catalogo/deck.16x9.overview.png` |
+
+### Novo na 1.2.0
+| # | arquivo · slide | o que olhar |
+|---|---|---|
+| 1.24 | `estilo-grafico`, slide 1 | a linha tem 4 pt, só o último ponto tem marcador vermelho e só o primeiro e o último têm rótulo |
+| 1.25 | `estilo-grafico`, slides 2 e 3 | uma barra só em vermelho; a linha quebra em abril; "Editar dados" abre a planilha dos três |
+| 1.26 | `ds-pptsx` | o deck do `@pptsx/ds` abre sem reparo e as cores do tema aparecem em Design → Variantes → Cores |
+| 1.27 | `demo/demo.16x9.pdf` e `estilo-grafico/chart-style.16x9.pdf`, no Acrobat ou no leitor que o público usa | as páginas são iguais aos PNGs, nítidas em zoom alto; o texto não é selecionável (esperado) |
 
 ## 2. Google Slides (importar o `.pptx` pelo Drive)
 
@@ -72,7 +80,7 @@ Grava em `dist/validacao/<deck>/` o `.pptx` em 16x9 e 4x3, o overview PNG e um P
 
 | # | o quê | como conferir |
 |---|---|---|
-| 3.1 | **CI em matriz** (macOS, Ubuntu, Windows × Node 20/22) | o workflow `CI` roda uma vez por commit, no push da `main` e em cada PR (tags não disparam o CI): typecheck, lint, testes, `test:package`, `publish:check`, a paridade do bundle e `npm audit` nas 6 combinações, e depois a galeria |
-| 3.2 | **Publicação** | `repository`/`homepage`/`bugs` apontam para `github.com/JonathanSantos/pptsx`. Fluxo: commit com a versão nova em `packages/pptsx/package.json` → push da `main` → tag `v<versão>` → push da tag. O workflow `Release` não roda a suíte de novo: o job `gate` exige o `CI` verde no mesmo commit (espera o run, se ainda roda; sem run, falha antes de publicar qualquer coisa). Depois cria a release com `pptsx.mjs`, `SHA256SUMS`, `pptsx-skill.zip` e `ds-base-skill.zip` e, com o segredo `NPM_TOKEN`, publica os três no npm (escopo `@pptsx` = organização `pptsx` no npmjs.com) |
-| 3.3 | **Skill no Copilot (VS Code, agent mode)** | `node packages/pptsx/bin/pptsx.mjs skill --out /tmp/skill`, copiar `.github/skills/pptsx/` e `.vscode/mcp.json` para um repositório vazio, abrir no VS Code e pedir "um deck de 4 slides (grid, tabela, gráfico, lista longa com paginate) sobre resultados do trimestre". Critério: ≤ 2 builds, `.pptx` entregue, sem outra documentação. O mesmo teste no Claude Code passou em 1 build ([M18-skill](reports/M18-skill.md)) |
-| 3.4 | **Download da skill** | depois da release: apagar `~/.cache/pptsx/1.0.0/` e rodar `node .claude/skills/pptsx/scripts/pptsx.mjs doctor`; ele deve baixar o `pptsx.mjs`, conferir o SHA256 e rodar |
+| 3.1 | **CI nos três sistemas** (Linux, Windows, macOS) | o workflow `CI` roda uma vez por commit, no push da `main` e em cada PR (tags não o disparam): build, clippy, testes, o deck do README e o fluxo da skill numa pasta com espaço e acento |
+| 3.2 | **Publicação** | commit com a versão nova em `packages/pptsx-rs/Cargo.toml`, no `Cargo.lock` e nos badges dos dois READMEs → push da `main` → tag `v<versão>` → push da tag. O workflow `Release` exige o `CI` verde no mesmo commit e publica no GitHub um pacote por plataforma (macOS arm64 e Intel, Linux x86_64 e arm64, Windows) com o `SHA256SUMS` |
+| 3.3 | **O pacote numa máquina limpa** | baixar o da release, conferir o SHA256, extrair em `.claude/skills/` e rodar `pptsx/bin/pptsx-rs init meu-deck` e `build`. Sem Node instalado. No Windows, o `.zip` e `pptsx-rs.exe` |
+| 3.4 | **Skill no Copilot (VS Code, agent mode)** | extrair o pacote em `.github/skills/`, copiar `pptsx/mcp/vscode.mcp.json` para `.vscode/mcp.json` num repositório vazio e pedir "um deck de 4 slides (grid, tabela, gráfico, lista longa com paginate) sobre resultados do trimestre". Critério: até 2 builds, `.pptx` entregue, sem outra documentação |

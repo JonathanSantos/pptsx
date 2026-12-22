@@ -4,7 +4,7 @@ import { tokens } from '../../src/index.ts';
 
 // M15: um deck pensado para quem vai editar no PowerPoint — tema dos tokens (pptsx.config.ts desta
 // pasta), layouts com placeholders e conteúdo fixo no master, seções, slide oculto, notas formatadas.
-// Build: cd examples/arquivo && npx tsx ../../src/cli.ts build arquivo.tsx --size 16x9,4x3 --out ../../dist/arquivo
+// Build, na raiz do repositório: target/release/pptsx-rs build examples/ds-base/examples/arquivo/arquivo.tsx --size 16x9,4x3 --out dist/arquivo
 
 const { color, font, space } = tokens;
 

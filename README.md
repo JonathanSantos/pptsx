@@ -12,8 +12,8 @@
 
 <p align="center">
   <img alt="pptsx-rs 1.1.3" src="https://img.shields.io/badge/pptsx--rs-1.1.3-4F5BFF?style=flat-square&labelColor=0B1020">
-  <img alt="binário de 6 MB" src="https://img.shields.io/badge/bin%C3%A1rio-6%20MB-C246D8?style=flat-square&labelColor=0B1020">
-  <img alt="82 testes" src="https://img.shields.io/badge/testes-82%20passando-14B87F?style=flat-square&labelColor=0B1020">
+  <img alt="binário de 8 MB" src="https://img.shields.io/badge/bin%C3%A1rio-8%20MB-C246D8?style=flat-square&labelColor=0B1020">
+  <a href="https://github.com/JonathanSantos/pptsx/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/JonathanSantos/pptsx/ci.yml?branch=main&style=flat-square&label=CI&labelColor=0B1020"></a>
   <img alt="macOS, Linux e Windows" src="https://img.shields.io/badge/macOS%20%C2%B7%20Linux%20%C2%B7%20Windows-5%20alvos-FF6A3D?style=flat-square&labelColor=0B1020">
   <img alt="Rust 2024" src="https://img.shields.io/badge/Rust-2024-8A93B8?style=flat-square&labelColor=0B1020&logo=rust&logoColor=white">
   <img alt="Licença MIT" src="https://img.shields.io/badge/licen%C3%A7a-MIT-8A93B8?style=flat-square&labelColor=0B1020">
@@ -36,7 +36,7 @@ Você descreve a **estrutura** do slide com as props do CSS (box model, flexbox,
   <img src="packages/pptsx-rs/docs/exemplo.png" width="100%" alt="Três slides gerados pelo pptsx-rs: uma capa com degradê, três indicadores em cartões e um gráfico de barras empilhadas.">
 </p>
 
-<sub>Os três slides acima saem de <a href="packages/pptsx-rs/docs/exemplo.tsx"><code>exemplo.tsx</code></a>, 34 linhas. O <code>check</code> desse deck leva cerca de 9 ms num Mac arm64; o <code>build</code>, com o <code>.pptx</code> e os PNGs, cerca de 100 ms.</sub>
+<sub>Os três slides acima saem de <a href="packages/pptsx-rs/docs/exemplo.tsx"><code>exemplo.tsx</code></a>, 34 linhas. O <code>check</code> desse deck leva cerca de 5 ms num Mac arm64; o <code>build</code>, com o <code>.pptx</code> e os PNGs, cerca de 40 ms.</sub>
 
 ## Em 30 segundos
 
@@ -107,7 +107,7 @@ export default defineDeck(() => (
 | **Arquivo nativo** | formas, tabelas com mesclagem, 12 tipos de gráfico editáveis, degradê, ícones em vetor, notas, seções, masters e cores do tema |
 | **Diagnósticos** | cada problema traz o slide, o caminho do nó, a causa e o que fazer; estouros em cascata apontam para o nó que começou |
 | **Feito para agentes** | servidor MCP no próprio binário, lint com regras do seu design system e uma skill gerada com um comando |
-| **Um arquivo** | 6 MB com quatro fontes, o guia, o schema e os tipos embutidos; sobe em milissegundos |
+| **Um arquivo** | 8 MB com quatro fontes, o guia, o schema e os tipos embutidos; sobe em milissegundos e vai para outra máquina com uma cópia |
 
 ## Com um agente de IA
 
@@ -156,7 +156,7 @@ Esse comando empacota o binário, o design system e as referências numa skill a
   <img src="packages/pptsx-rs/docs/pipeline.svg" width="100%" alt="O caminho de um deck: ler o TSX, resolver o estilo, medir o texto, posicionar, fazer caber, diagnosticar e gravar.">
 </p>
 
-São 24 mil linhas de Rust e 12 dependências. Algumas escolhas que definem o projeto:
+São 28 mil linhas de Rust e 15 dependências. Algumas escolhas que definem o projeto:
 
 - **Um interpretador próprio.** O `oxc` faz só o parse; quem executa o deck é um interpretador de árvore com orçamento de 50 milhões de passos. `Date` e `Math.random` são erros: um deck dá sempre o mesmo resultado.
 - **Flexbox fiel até o float.** O port do Yoga usa `f32` e reproduz até um caso degenerado do original, coberto por um teste.
@@ -180,7 +180,7 @@ cargo test
 cargo clippy --release --all-targets -- -D warnings
 ```
 
-Os testes rodam sem Node: 67 unitários, 8 do grupo de fit e 7 que comparam decks inteiros com fixtures em `packages/pptsx-rs/fixtures/`.
+São testes unitários, de ponta a ponta com o binário e sete decks inteiros comparados com as fixtures de `packages/pptsx-rs/fixtures/`.
 
 ## Mapa do repositório
 
