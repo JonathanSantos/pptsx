@@ -6,6 +6,7 @@ resolver = "3"
 [profile.release]
 lto = true
 codegen-units = 1
-opt-level = "s"
+# 3 e não "s": o build com PNG fica cerca de 40% mais rápido por 1 MB a mais no binário (medido na 1.2.0).
+opt-level = 3
 strip = true
 panic = "abort"

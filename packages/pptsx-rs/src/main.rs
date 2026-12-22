@@ -26,6 +26,7 @@ mod model;
 mod numfmt;
 mod objects;
 mod package;
+mod parallel;
 mod pdf;
 mod preview;
 mod report;
@@ -877,7 +878,7 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
                 // <deck>.<size>/slide-NN.png e <deck>.<size>.overview.png, como no pptsx.
                 let dir = args.out.join(format!("{stem}.{}", ctx.name));
                 let _ = std::fs::create_dir_all(&dir);
-                // Um PNG por slide, em paralelo; com --only, só os pedidos.
+                // Um PNG por slide, em paralelo até o número de núcleos; com --only, só os pedidos.
                 let wanted = |n: usize| args.only.as_ref().is_none_or(|only| only.contains(&n));
                 if let Some(only) = &args.only {
                     let missing: Vec<String> = only.iter().filter(|n| **n > svgs.len()).map(usize::to_string).collect();
@@ -886,11 +887,7 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
                     }
                 }
                 let jobs: Vec<(usize, &String)> = svgs.iter().enumerate().map(|(i, svg)| (i + 1, svg)).filter(|(n, _)| wanted(*n)).collect();
-                let (dir, width) = (&dir, args.preview_width);
-                let results: Vec<Result<(), String>> = std::thread::scope(|scope| {
-                    let handles: Vec<_> = jobs.iter().map(|(n, svg)| scope.spawn(move || save_png(&dir.join(format!("slide-{n:02}.png")), preview::render_png(svg, width)))).collect();
-                    handles.into_iter().map(|h| h.join().expect("thread do PNG")).collect()
-                });
+                let results = parallel::map(&jobs, parallel::cores(), |(n, svg)| save_png(&dir.join(format!("slide-{n:02}.png")), preview::render_png(svg, args.preview_width)));
                 unwritten.extend(results.into_iter().filter_map(Result::err));
                 // O overview é do deck inteiro: com --only (olhar um slide rápido), fica de fora.
                 let marks: Vec<(String, Option<Level>, bool)> = if args.only.is_some() { Vec::new() } else { svgs }
