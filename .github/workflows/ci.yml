@@ -47,8 +47,9 @@ jobs:
         run: cargo build --release
       - name: Clippy sem avisos
         run: cargo clippy --release --all-targets -- -D warnings
+      # Sem parar no primeiro arquivo de teste que falha: um run mostra tudo o que quebrou naquele sistema.
       - name: Testes
-        run: cargo test
+        run: cargo test --no-fail-fast
       - name: A versão do Cargo.toml é a do Cargo.lock e dos badges dos READMEs
         if: runner.os == 'Linux'
         run: |
