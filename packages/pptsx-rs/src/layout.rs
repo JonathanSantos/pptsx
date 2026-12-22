@@ -226,6 +226,7 @@ pub fn runs_of(t: &TextSpec, fonts: &Fonts, ratio: f32) -> Vec<RunInput> {
             shifted: r.baseline.is_some(),
             own_metrics: r.size.is_some() || r.family.is_some(),
             missing: !fonts.has_family(r.family.as_deref().unwrap_or(&t.family)),
+            letter_spacing: r.letter_spacing,
         })
         .collect()
 }

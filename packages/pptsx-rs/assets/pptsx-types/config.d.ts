@@ -14,6 +14,16 @@ export interface PptsxConfig {
     readonly lineBreaks?: LineBreaks;
     /** Como em RenderOptions.embedFonts; a flag --embed-fonts vence. */
     readonly embedFonts?: boolean;
+    /**
+     * pptsx-rs: o time vai editar no PowerPoint. Liga `lineBreaks: 'auto'` (o texto reflui, sem uma quebra
+     * manual por linha) e `embedFonts` (a fonte da marca vai no arquivo), onde nada foi dito; vale também no DS.
+     */
+    readonly editable?: boolean;
+    /**
+     * pptsx-rs: onde o deck vai ser visto. Com ele, o lint compara o corpo do texto com o mínimo do destino (em pt
+     * de um slide de 720 pt): projetor 18, tela 10, celular 22 (`text-small`, info). Sem ele, não confere.
+     */
+    readonly target?: 'projetor' | 'tela' | 'celular';
     /** M15: tema de cores e fontes do arquivo, como em RenderOptions.theme. */
     readonly theme?: Theme;
     /** M15: propriedades do documento; sem `title`, a CLI usa o nome do arquivo do deck. */

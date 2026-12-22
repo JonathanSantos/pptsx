@@ -5,7 +5,9 @@ import type { LintRule } from './rule.ts';
  * props da 0.x (erro desde a 1.0, com a troca), CSS sem de/para, `lineHeight` numérico alto (o Keynote desce a 1ª linha),
  * `fr` solto em grid, cores fora do tema e erro de estrutura. Mensagens para LLM, como os diagnósticos.
  */
-export type LintCode = 'structure' | 'legacy-prop' | 'css-not-emitted' | 'keynote-line-height' | 'grid-fr' | 'off-theme-color';
+export type LintCode = 'structure' | 'legacy-prop' | 'css-not-emitted' | 'keynote-line-height' | 'grid-fr' | 'off-theme-color'
+    /** pptsx-rs (info): `display="flex"` no Slide; fonte da marca sem `embedFonts`; corpo abaixo do mínimo do `target`; slide quase vazio; gráfico apertado. */
+    | 'slide-display-flex' | 'font-not-embedded' | 'text-small' | 'slide-sparse' | 'chart-cramped';
 export interface LintFinding {
     readonly severity: Severity;
     /** Os da engine (LintCode) ou o `id` de uma regra externa (M17). */

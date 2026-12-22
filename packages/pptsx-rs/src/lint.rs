@@ -261,7 +261,6 @@ fn wrapper(segment: &str, content: &Value, ctx: &DeckCtx, style: &TextStyle) -> 
 }
 
 fn slides_of(deck: &Element, ctx: &DeckCtx) -> Vec<LNode> {
-    let footer = deck.props.get("footer").cloned().filter(|f| !matches!(f, Value::Undefined | Value::Null | Value::Bool(false)));
     deck.children
         .iter()
         .filter_map(|c| match c {
@@ -274,8 +273,8 @@ fn slides_of(deck: &Element, ctx: &DeckCtx) -> Vec<LNode> {
                 && let Some(fixed) = layout.get("fixed").filter(|v| !matches!(v, Value::Undefined | Value::Null | Value::Bool(false))) {
                     node.children.push(wrapper("Fixed", fixed, ctx, &node.style));
                 }
-            if let Some(footer) = &footer {
-                node.children.push(wrapper(FOOTER_SEGMENT, footer, ctx, &node.style));
+            if let Some(footer) = crate::model::footer_of(deck, slide) {
+                node.children.push(wrapper(FOOTER_SEGMENT, &footer, ctx, &node.style));
             }
             node.path = node.segment.clone();
             let path = node.path.clone();
@@ -410,7 +409,7 @@ fn rows_with_hex(v: &Value) -> Value {
 }
 
 /// Props da primitiva que não são CSS (kind-handlers.ts); as de cor seguem como '#RRGGBB'.
-fn own_keys(kind: Kind) -> &'static [&'static str] {
+pub(crate) fn own_keys(kind: Kind) -> &'static [&'static str] {
     match kind {
         Kind::Slide => &["notes", "hidden"],
         Kind::Box => &["id", "paginate", "shape", "href", "placeholder", "fitGroup"],
@@ -1047,6 +1046,7 @@ pub fn lint(deck_path: &Path, sizes: &[DeckCtx], config: &Config, options: crate
     let declared: Option<HashSet<String>> = config.theme.as_ref().map(|t| t.colors.iter().map(|(_, hex)| format!("#{}", hex.to_ascii_uppercase())).collect());
     let canonical = std::fs::canonicalize(deck_path).unwrap_or_else(|_| deck_path.to_path_buf());
     let mut per_size = Vec::new();
+    let mut used_families: Vec<String> = Vec::new();
     let (fonts, _) = crate::text::Fonts::new(&config.fonts, options);
     let run = std::cell::RefCell::new(crate::model::ContainerRun::new(interp));
     for (i, (ctx, deck)) in sizes.iter().zip(&decks).enumerate() {
@@ -1058,6 +1058,9 @@ pub fn lint(deck_path: &Path, sizes: &[DeckCtx], config: &Config, options: crate
             Err(f) if i == 0 => return Ok(vec![fatal_finding(&f)]),
             Err(f) => return Err(f.text()),
         };
+        if i == 0 {
+            spec.slides.iter().for_each(|s| families_in(&s.root, &mut used_families));
+        }
         let filled = crate::containers::filled_deck(deck, &run.borrow());
         for d in diags.into_vec().into_iter().filter(|d| d.level == Level::Error && !d.code.starts_with("container-")) {
             found.push(Finding { severity: "error".into(), code: "structure".into(), size: None, slide: d.slide, path: if d.slide == 0 { DECK_PATH.into() } else { "Slide".into() }, message: d.msg, origin: None });
@@ -1080,11 +1083,59 @@ pub fn lint(deck_path: &Path, sizes: &[DeckCtx], config: &Config, options: crate
         if let Some(ext) = external.as_mut() {
             external_pass(ext, &slides, &spec, &fonts, ctx, &mut found);
         }
+        // Leitura e espaço no slide posicionado (corpo pequeno para o destino, slide vazio, gráfico apertado).
+        let target = config.target.as_deref().and_then(crate::legibility::Target::parse);
+        let mut advice: Vec<(usize, crate::legibility::Advice)> = Vec::new();
+        for (n, slide) in spec.slides.iter().enumerate() {
+            let laid = crate::layout::layout_slide(slide, &fonts, n + 1, &crate::diag::Diags::default());
+            advice.extend(crate::legibility::slide_advice(&laid.placed, ctx.scale() as f32, target, &slide.root.label).into_iter().map(|a| (n + 1, a)));
+        }
+        // Corpo pequeno: um achado por tamanho, com os slides; o resto, um por slide.
+        let small = target.and_then(|t| crate::legibility::merge_small(&advice, t, ctx.scale() as f32));
+        for (n, a) in advice.into_iter().filter(|(_, a)| a.code != "text-small").chain(small) {
+            found.push(Finding { severity: "info".into(), code: a.code.into(), size: Some(ctx.name.clone()), slide: n, path: a.path, message: a.message, origin: None });
+        }
         per_size.push(found);
     }
     let names: Vec<String> = sizes.iter().map(|s| s.name.clone()).collect();
-    let merged = merge_sizes(per_size, &names).into_iter().filter(|f| !disable.contains(&f.code)).collect();
-    Ok(group(merged))
+    let mut merged: Vec<Finding> = merge_sizes(per_size, &names);
+    merged.extend(font_not_embedded(config, &used_families));
+    Ok(group(merged.into_iter().filter(|f| !disable.contains(&f.code)).collect()))
+}
+
+/// Famílias de texto do slide (as do Text e as dos trechos com família própria).
+fn families_in(n: &crate::model::Node, out: &mut Vec<String>) {
+    if let crate::model::NodeKind::Text(t) = &n.kind {
+        for family in std::iter::once(&t.family).chain(t.runs.iter().filter_map(|r| r.family.as_ref())) {
+            if !out.iter().any(|f| f.eq_ignore_ascii_case(family)) {
+                out.push(family.clone());
+            }
+        }
+    }
+    n.children.iter().for_each(|c| families_in(c, out));
+}
+
+/// Fonte registrada (config ou DS) que o deck usa sem `embedFonts`: quem abre o arquivo numa máquina sem ela vê
+/// outra fonte, com outra largura, e as quebras mudam. Info: só pesa se o arquivo vai circular.
+fn font_not_embedded(config: &Config, used: &[String]) -> Option<Finding> {
+    if config.embed_fonts {
+        return None;
+    }
+    let mut families: Vec<&str> = config.fonts.iter().map(|f| f.family.as_str()).filter(|f| used.iter().any(|u| u.eq_ignore_ascii_case(f))).collect();
+    families.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    if families.is_empty() {
+        return None;
+    }
+    let names = families.iter().map(|f| format!("\"{f}\"")).collect::<Vec<_>>().join(", ");
+    Some(Finding {
+        severity: "info".into(),
+        code: "font-not-embedded".into(),
+        size: None,
+        slide: 0,
+        path: DECK_PATH.into(),
+        message: format!("A fonte {names} do deck não vai embutida no .pptx: quem abrir numa máquina sem ela vê outra fonte, com outra largura, e as quebras de linha mudam. Ligue embedFonts: true na config (ou no createDs do DS) ou use --embed-fonts no build; se o time vai editar no PowerPoint, editable: true liga também lineBreaks: 'auto'."),
+        origin: None,
+    })
 }
 
 fn rank(severity: &str) -> u8 {
@@ -1240,7 +1291,7 @@ export default defineDeck(() => (
         }
         let deck = dir.join("deck.tsx");
         let config = crate::config::load(&deck).expect("config");
-        let sizes = [DeckCtx { name: "16x9".into(), width: 720.0, height: 405.0 }];
+        let sizes = [DeckCtx { name: "16x9".into(), width: 720.0, height: 405.0, ..DeckCtx::default() }];
         let findings = lint(&deck, &sizes, &config, crate::text::TextOptions::default()).expect("lint");
         let _ = std::fs::remove_dir_all(&dir);
         findings

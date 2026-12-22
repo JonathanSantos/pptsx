@@ -331,11 +331,13 @@ pub struct RunInput {
     pub own_metrics: bool,
     /// Família não registrada: o texto inteiro é medido por estimativa (text/estimate.ts).
     pub missing: bool,
+    /// Espaçamento próprio do trecho (Span), em pt; None = o do Text.
+    pub letter_spacing: Option<f32>,
 }
 
 impl RunInput {
     pub fn plain(text: String, face: usize) -> Self {
-        RunInput { text, face, size: None, shifted: false, own_metrics: false, missing: false }
+        RunInput { text, face, size: None, shifted: false, own_metrics: false, missing: false, letter_spacing: None }
     }
 }
 
@@ -506,12 +508,13 @@ impl Measurer<'_> {
         p.iter()
             .map(|x| {
                 let run = &self.runs[x.run];
+                let spacing = run.letter_spacing.unwrap_or(self.letter_spacing);
                 if self.estimate {
                     let chars = x.text.chars().count() as f32;
-                    return chars * ESTIMATE_CHAR * run.size.unwrap_or(self.size) + chars * self.letter_spacing;
+                    return chars * ESTIMATE_CHAR * run.size.unwrap_or(self.size) + chars * spacing;
                 }
                 let size = run.size.unwrap_or(self.size) * if run.shifted { 2.0 / 3.0 } else { 1.0 };
-                self.fonts.width(run.face, &x.text, size, self.letter_spacing)
+                self.fonts.width(run.face, &x.text, size, spacing)
             })
             .sum()
     }

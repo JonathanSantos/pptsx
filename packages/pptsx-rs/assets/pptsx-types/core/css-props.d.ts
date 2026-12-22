@@ -179,5 +179,7 @@ export interface CssSpanProps extends Omit<SpanProps, 'weight' | 'italic'> {
     readonly fontWeight?: 'normal' | 'bold' | 'regular' | Num;
     readonly fontStyle?: 'normal' | 'italic';
     readonly textDecoration?: 'none' | 'underline' | 'line-through' | 'underline line-through';
+    /** pptsx-rs: espaçamento próprio do trecho (sem ele, herda o do Text): a unidade ao lado de um número de tracking fechado. */
+    readonly letterSpacing?: CssLengthInput;
 }
 export {};

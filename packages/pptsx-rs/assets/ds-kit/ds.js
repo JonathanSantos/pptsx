@@ -62,6 +62,8 @@ export const createDs = (input) => {
         ...(input.sizes === undefined ? {} : { sizes: input.sizes }),
         ...(input.lineBreaks === undefined ? {} : { lineBreaks: input.lineBreaks }),
         ...(input.embedFonts === undefined ? {} : { embedFonts: input.embedFonts }),
+        ...(input.editable === undefined ? {} : { editable: input.editable }),
+        ...(input.target === undefined ? {} : { target: input.target }),
     });
     return Object.freeze({ ...manifest, ...(input.tokens === undefined ? {} : { colors: colorsOf(input.tokens) }), implementations: input.components, warnings: input.theme === undefined ? [] : checkTheme(input.theme) });
 };

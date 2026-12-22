@@ -1,7 +1,8 @@
-//! Paridade com o pptsx em TS: o binário gera cada deck de `fixtures/` (saída do TS gravada por
-//! `scripts/golden.sh`) e compara, slide a slide, a geometria (±TOLERANCE EMU), o texto com as
-//! quebras, cores e tamanhos, os gráficos e os diagnósticos (código, severidade, tamanho, slide,
-//! path e mensagem). Falha com um diff legível. Sem fixtures: `scripts/golden.sh`.
+//! Regressão estática: o binário gera cada deck de `fixtures/` e compara, slide a slide, a geometria
+//! (±TOLERANCE EMU), o texto com as quebras, cores e tamanhos, os gráficos e os diagnósticos (código,
+//! severidade, tamanho, slide, path e mensagem). Falha com um diff legível. As fixtures são a saída do
+//! antigo pptsx em TS (fora do repositório desde dez/2026), gravadas uma vez: não há como regravá-las,
+//! e um teste que quebra pede investigar a regressão. O `deck.txt` de cada uma dá o deck, em `examples/`.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -244,8 +245,13 @@ fn diag_keys(json: &str) -> BTreeMap<DiagKey, usize> {
     out
 }
 
+/// Códigos que só o motor em Rust emite (o antigo pptsx em TS não os tinha): ficam fora da paridade com a fixture, que
+/// é a saída do TS. Cada um tem teste próprio (`tests/improvements.rs`); o resto continua exigindo igualdade.
+const RUST_ONLY_CODES: [&str; 1] = ["contrast-low"];
+
 fn compare_diagnostics(expected: &str, actual: &str, errors: &mut Vec<String>) {
-    let (e, a) = (diag_keys(expected), diag_keys(actual));
+    let (e, mut a) = (diag_keys(expected), diag_keys(actual));
+    a.retain(|k, _| !RUST_ONLY_CODES.contains(&k.0.as_str()));
     for (k, n) in &e {
         if a.get(k) != Some(n) {
             errors.push(format!("diagnóstico só no TS (ou em outra quantidade): {k:?}"));
@@ -267,7 +273,7 @@ fn read_part(archive: &mut zip::ZipArchive<fs::File>, name: &str) -> Option<Stri
 
 fn run_golden(name: &str) {
     let dir = fixtures().join(name);
-    assert!(dir.join("deck.txt").is_file(), "sem fixture em {}: rode scripts/golden.sh", dir.display());
+    assert!(dir.join("deck.txt").is_file(), "sem fixture em {}", dir.display());
     let deck = repo().join(fs::read_to_string(dir.join("deck.txt")).expect("deck.txt").trim());
     let out = std::env::temp_dir().join(format!("pptsx-rs-golden-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&out);

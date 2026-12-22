@@ -207,6 +207,10 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "boolean | ResponsiveValue<boolean>",
         "description": "M15: slide oculto (pulado na apresentação; continua no arquivo). Padrão false."
       },
+      "footer": {
+        "type": "false | Children",
+        "description": "pptsx-rs: o rodapé deste slide. false tira o footer do Deck (capa, encerramento); um conteúdo troca o do Deck só aqui. Ausente: o do layout, senão o do Deck."
+      },
       "inset": {
         "type": "string | number | ResponsiveValue<BoxShorthand>"
       },
@@ -1696,6 +1700,10 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
         "type": "string",
         "description": "M13-7: família do trecho (registrada em `fonts`, como a do Text)."
       },
+      "letterSpacing": {
+        "type": "number | `${number}px` | `${number}pt` | `${number}%` | ResponsiveValue<CssLengthInput>",
+        "description": "pptsx-rs: espaçamento próprio do trecho; sem ele, herda o do Text."
+      },
       "fontSize": {
         "type": "number | `${number}px` | `${number}pt` | `${number}%`",
         "description": "M13-7: corpo do trecho (a linha cresce para caber)."
@@ -1963,6 +1971,10 @@ export const PROPS_SCHEMA: Readonly<Record<string, PrimitiveSchema>> = {
       },
       "marginTop": {
         "type": "number | `${number}px` | `${number}pt` | `${number}%` | \"auto\" | ResponsiveValue<MarginInput>"
+      },
+      "lineWidth": {
+        "type": "number | ResponsiveValue<number>",
+        "description": "pptsx-rs (line/combo): espessura das linhas em pt; a série vence com o lineWidth dela. Padrão 2."
       },
       "markers": {
         "type": "boolean | ResponsiveValue<boolean>",

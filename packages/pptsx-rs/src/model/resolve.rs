@@ -42,14 +42,13 @@ pub fn resolve_deck(deck: &Element, ctx: &DeckCtx, deck_path: &Path, diags: &Dia
             .collect(),
         _ => Vec::new(),
     };
-    let footer = deck.props.get("footer").cloned().filter(|f| !matches!(f, Value::Undefined | Value::Null | Value::Bool(false)));
     let mut fatal = None;
     let slides = slides
         .iter()
         .enumerate()
         .map(|(i, slide)| {
             let mut cx = Cx { ctx, base_dir, diags, slide: i + 1, total, connectors: Vec::new(), fixed: false, containers, fatal: None, path: "Slide".into() };
-            let spec = resolve_slide(&mut cx, slide, footer.as_ref());
+            let spec = resolve_slide(&mut cx, slide, super::footer_of(deck, slide).as_ref());
             if fatal.is_none() {
                 fatal = cx.fatal.take();
             }
@@ -157,10 +156,13 @@ pub(super) fn layout_of(cx: &Cx, props: &Props) -> Option<Rc<LayoutSpec>> {
         cx.diags.push(crate::diag::Level::Error, cx.slide, "defineLayout: o nome do layout não pode ser vazio".into());
         return None;
     }
-    let placeholders: Vec<String> = match o.get("placeholders") {
+    let declared: Vec<String> = match o.get("placeholders") {
         Some(Value::Array(items)) => items.borrow().iter().map(Value::to_js_string).collect(),
         _ => Vec::new(),
     };
+    // `'title?'`: opcional (o nome é sem o `?`).
+    let placeholders: Vec<String> = declared.iter().map(|p| p.trim_end_matches('?').to_string()).collect();
+    let optional: Vec<String> = declared.iter().filter(|p| p.ends_with('?')).map(|p| p.trim_end_matches('?').to_string()).collect();
     if let Some(dup) = placeholders.iter().enumerate().find(|(i, p)| placeholders[..*i].contains(p)).map(|(_, p)| p) {
         cx.diags.push(crate::diag::Level::Error, cx.slide, format!("defineLayout(\"{name}\"): placeholder \"{dup}\" repetido"));
     }
@@ -193,7 +195,7 @@ pub(super) fn layout_of(cx: &Cx, props: &Props) -> Option<Rc<LayoutSpec>> {
             None
         }
     };
-    Some(Rc::new(LayoutSpec { name, placeholders, background }))
+    Some(Rc::new(LayoutSpec { name, placeholders, optional, background }))
 }
 
 pub(super) fn marked_of(nodes: &[Node], out: &mut Vec<String>) {
@@ -556,7 +558,7 @@ fn resolve_node_at(cx: &mut Cx, el: &Element, inherit: &Inherit, path: &str, in_
             let min_size = cx.num(props, "minSize").unwrap_or_else(|| (t.size * 0.75).floor().max(10.0));
             let nowrap = cx.bool(props, "nowrap").unwrap_or(false) || cx.string(props, "whiteSpace").as_deref() == Some("nowrap");
             let max_lines = cx.num(props, "maxLines").map(|n| n.max(1.0) as usize);
-            own_metrics(&mut runs, t.size, &t.family);
+            own_metrics(&mut runs, t.size, &t.family, t.letter_spacing);
             let sample = (el.kind == Kind::SlideNumber).then(|| if cx.string(props, "format").as_deref() == Some("n / total") { "88 / 88".to_string() } else { "88".to_string() });
             let nowrap = nowrap || sample.is_some();
             let spec = TextSpec { runs, family: t.family.clone(), size: t.size, min_size, line_height: t.line_height, align: t.align, letter_spacing: t.letter_spacing, nowrap, max_lines, fit, sample, fit_group: t.fit_group.clone() };
@@ -682,7 +684,8 @@ fn resolve_node_at(cx: &mut Cx, el: &Element, inherit: &Inherit, path: &str, in_
             None
         }
         Kind::Chart => {
-            cx.warn("<Chart> com esse kind ainda não é suportado no MVP Rust (placeholder no lugar)".into());
+            // O validador já recusa `kind` e `data` inválidos; aqui só chega um gráfico que ele deixou passar.
+            cx.warn("<Chart>: `kind` ou `data` não formam um gráfico (placeholder no lugar)".into());
             let paint = Paint {
                 fill: parse_color("#F3F4F6"),
                 borders: [Some(Stroke { width: 1.0, color: parse_color("#9CA3AF").unwrap_or(BLACK), dash: Dash::Dashed }); 4],
@@ -694,8 +697,8 @@ fn resolve_node_at(cx: &mut Cx, el: &Element, inherit: &Inherit, path: &str, in_
                 style.min_size.height = LengthPercentageAuto::length(40.0);
             }
             let t = Inherit { size: 11.0, color: parse_color("#6B7280").unwrap_or(BLACK), align: Align::Center, ..inherit.clone() };
-            let mut placeholder_runs = vec![run_of(&t, format!("{} (não suportado no MVP Rust)", el.kind.name()), None, None)];
-            own_metrics(&mut placeholder_runs, 11.0, &t.family);
+            let mut placeholder_runs = vec![run_of(&t, format!("{} (kind ou data inválidos)", el.kind.name()), None, None)];
+            own_metrics(&mut placeholder_runs, 11.0, &t.family, t.letter_spacing);
             let spec = TextSpec {
                 runs: placeholder_runs,
                 family: t.family.clone(),
@@ -783,11 +786,22 @@ pub(super) fn run_of(t: &Inherit, text: String, baseline: Option<i32>, href: Opt
         href,
         size: Some(t.size),
         family: Some(t.family.clone()),
+        letter_spacing: Some(t.letter_spacing),
+    }
+}
+
+/// Espaçamento igual ao do Text não é "próprio": só o do Span que muda conta.
+fn own_spacing(runs: &mut [StyledRun], text: f32) {
+    for r in runs.iter_mut() {
+        if r.letter_spacing.is_none_or(|s| (s - text).abs() < 1e-3) {
+            r.letter_spacing = None;
+        }
     }
 }
 
 /// Corpo e família iguais aos do Text não são "próprios" (só os Span que mudam contam).
-pub(super) fn own_metrics(runs: &mut [StyledRun], size: f32, family: &str) {
+pub(super) fn own_metrics(runs: &mut [StyledRun], size: f32, family: &str, spacing: f32) {
+    own_spacing(runs, spacing);
     for r in runs {
         if r.size.is_some_and(|s| (s - size).abs() < 1e-3) {
             r.size = None;

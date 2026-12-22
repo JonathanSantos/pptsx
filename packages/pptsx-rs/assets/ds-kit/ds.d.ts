@@ -30,6 +30,10 @@ export interface DsInput {
     readonly lineBreaks?: 'forced' | 'auto';
     /** Padrão do DS para `embedFonts` (embute as fontes da marca; só o PowerPoint usa); a config vence. */
     readonly embedFonts?: boolean;
+    /** O time edita os decks no PowerPoint: liga `lineBreaks: 'auto'` e `embedFonts` onde nada foi dito. */
+    readonly editable?: boolean;
+    /** Onde os decks do DS são vistos: a régua de corpo mínimo do lint (`text-small`); a config vence. */
+    readonly target?: 'projetor' | 'tela' | 'celular';
 }
 export interface GuidePart {
     readonly title: string;

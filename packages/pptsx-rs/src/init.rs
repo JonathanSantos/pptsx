@@ -62,7 +62,7 @@ export default defineDeck(() => (
           </Text>
         </Box>
       </Box>
-      <Text fontSize={12} marginTop="auto" color="#8A94A8">
+      <Text fontSize={12} marginTop="auto" color="#667085">
         Rodapé no fim do slide com marginTop="auto".
       </Text>
     </Slide>
@@ -107,27 +107,36 @@ struct Args {
     force: bool,
     json: bool,
     ds: Option<String>,
+    /// `--no-ds`: o deck de exemplo só com primitivas, sem o design system do binário.
+    no_ds: bool,
 }
+
+const USAGE: &str = "uso: pptsx-rs init [pasta] [--ds <pacote|caminho> | --no-ds] [--force] [--json]";
 
 fn parse(argv: &[String]) -> Result<Args, String> {
     let mut dir = None;
     let mut force = false;
     let mut json = false;
     let mut ds = None;
+    let mut no_ds = false;
     let mut it = argv.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--force" => force = true,
             "--json" => json = true,
             "--ds" => ds = Some(it.next().ok_or("--ds precisa de um pacote ou caminho")?.to_string()),
-            other if other.starts_with('-') => return Err(format!("opção desconhecida: {other}\nuso: pptsx-rs init [pasta] [--ds <pacote|caminho>] [--force] [--json]")),
+            "--no-ds" => no_ds = true,
+            other if other.starts_with('-') => return Err(format!("opção desconhecida: {other}\n{USAGE}")),
             other if dir.is_none() => dir = Some(PathBuf::from(other)),
-            _ => return Err("uso: pptsx-rs init [pasta] [--ds <pacote|caminho>] [--force] [--json]".into()),
+            _ => return Err(USAGE.into()),
         }
+    }
+    if no_ds && ds.is_some() {
+        return Err(format!("--ds e --no-ds não vão juntos\n{USAGE}"));
     }
     let cwd = std::env::current_dir().map_err(|e| e.to_string())?;
     let dir = dir.map_or(cwd.clone(), |d| if d.is_absolute() { d } else { cwd.join(d) });
-    Ok(Args { dir, force, json, ds })
+    Ok(Args { dir, force, json, ds, no_ds })
 }
 
 struct Plan {
@@ -330,6 +339,8 @@ fn ds_tsconfig(ds: &crate::dsinfo::DsInfo) -> String {
 
 fn scaffold_files(dir_name: &str, ds: Option<&crate::dsinfo::DsInfo>) -> Vec<(String, String)> {
     let (deck, tsconfig, config) = match ds {
+        // O DS do binário não tem regra de lint e leva o tema pelo próprio `Deck`: a config fica a de sempre.
+        Some(ds) if ds.embedded => (crate::dsinfo::deck_content(ds), TSCONFIG_TEMPLATE.to_string(), CONFIG_TEMPLATE.to_string()),
         Some(ds) => (crate::dsinfo::deck_content(ds), ds_tsconfig(ds), crate::dsinfo::config_content(ds)),
         None => (DECK_TEMPLATE.to_string(), TSCONFIG_TEMPLATE.to_string(), CONFIG_TEMPLATE.to_string()),
     };
@@ -438,7 +449,7 @@ pub fn run_types(argv: &[String]) -> ExitCode {
             "tsconfig.json criado".into()
         }
     };
-    println!("Tipos do pptsx {} e do @pptsx/ds-kit em {}/{} ({n} arquivos); {}.", env!("CARGO_PKG_VERSION"), dir.display(), crate::types::TYPES_ROOT, note.trim_end_matches('.'));
+    println!("Tipos do pptsx {}, do @pptsx/ds e do @pptsx/ds-kit em {}/{} ({n} arquivos); {}.", env!("CARGO_PKG_VERSION"), dir.display(), crate::types::TYPES_ROOT, note.trim_end_matches('.'));
     ExitCode::SUCCESS
 }
 
@@ -451,15 +462,14 @@ pub fn run(argv: &[String]) -> ExitCode {
         }
     };
     let cwd = std::env::current_dir().unwrap_or_default();
-    let ds = match &args.ds {
-        Some(spec) => match crate::dsinfo::load(spec, &args.dir, &cwd) {
-            Ok(info) => Some(info),
-            Err(e) => {
-                eprintln!("\x1b[31merro\x1b[0m {e}");
-                return ExitCode::from(1);
-            }
-        },
-        None => None,
+    // Sem `--ds`, o deck nasce com o design system do binário; `--no-ds` deixa só as primitivas.
+    let spec = if args.no_ds { None } else { Some(args.ds.as_deref().unwrap_or(crate::js::DS)) };
+    let ds = match spec.map(|spec| crate::dsinfo::load(spec, &args.dir, &cwd)).transpose() {
+        Ok(info) => info,
+        Err(e) => {
+            eprintln!("\x1b[31merro\x1b[0m {e}");
+            return ExitCode::from(1);
+        }
     };
     let mut plan = match plan(&args.dir, args.force, ds.as_ref()) {
         Ok(p) => p,
@@ -473,7 +483,7 @@ pub fn run(argv: &[String]) -> ExitCode {
         return ExitCode::from(1);
     }
     match crate::types::write(&args.dir) {
-        Ok(n) => plan.types = Some(format!("{}/ ({n} .d.ts do pptsx {} e do @pptsx/ds-kit; typeRoots do tsconfig: o editor entende o deck e um DS sem npm install)", crate::types::TYPES_ROOT, env!("CARGO_PKG_VERSION"))),
+        Ok(n) => plan.types = Some(format!("{}/ ({n} arquivos de tipos do pptsx {}, do @pptsx/ds e do @pptsx/ds-kit; typeRoots do tsconfig: o editor entende o deck e um DS sem npm install)", crate::types::TYPES_ROOT, env!("CARGO_PKG_VERSION"))),
         Err(e) => plan.warnings.push(format!("tipos do pptsx não gravados: {e}")),
     }
     for (path, content) in &plan.writes {

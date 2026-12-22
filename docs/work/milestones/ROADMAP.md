@@ -23,6 +23,18 @@ Origem: `docs/work/reports/REVIEW-2026-10-13.md`. Cada marco segue o fluxo de `d
 M6 ‖ M7  ─▶  M8  ─▶  M9  ─▶  M10  ─▶  M11  ─▶  M12  ─▶  M13  ─▶  M14  ─▶  M15  ─▶  M16  ─▶  M17  ─▶  M18  ─▶  M19
 ```
 
+## Próximos (anotado em 23/11/2026, para fazer depois)
+
+Vieram das sessões simuladas de 23/11 (`docs/work/reports/CENARIOS-USO-2026-11-23.md` e `DOCS-DS-2026-11-23.md`, locais). Ordem de prioridade:
+
+**Feito em 23/11/2026** (os três e o resto dos pontos de melhoria do dia; ver `docs/work/reports/MELHORIAS-2026-11-23.md`): `contrast-low` em dois degraus (warning abaixo de 3:1), `build --pdf` vetorial (texto em contorno, ainda não selecionável), `--param`/`ctx.params`, `--each` repetível com `lang`, `ctx.lang`. Fica para depois o que as sessões pediram e não entrou (lista no fim do relatório).
+
+| # | Item | Por quê | Esboço |
+|---|---|---|---|
+| 1 | **Diagnóstico de contraste** | Pedido nº 1 do Opus na validação: texto claro sobre cartão branco passou por `check` e `lint` sem aviso; só o PNG mostrou | `contrast-low` (warning) quando o texto e o fundo pintado atrás dele ficam abaixo de WCAG AA (o `@pptsx/ds-kit` já tem `contrastOf`, `AA_TEXT`, `AA_LARGE`) |
+| 2 | **PDF nativo** | Pedido em 3 de 8 cenários (diretoria no iPad, e-mail); hoje os agentes montam PDF só de imagem com PIL | `build --pdf` ao lado do `.pptx`, do mesmo SVG do preview (vetorial); texto selecionável pede emitir texto com a fonte embutida, não contornos |
+| 3 | **Parâmetros no deck e vários decks de um só** | Deck por região/cliente saiu por um arquivo-sinal lido pelo deck | `build deck.tsx --param regiao=Sul` → `ctx.params.regiao`; `build --each regiao=Sul,Norte,…` com uma pasta por valor |
+
 ## Exploração proposta
 
 | Item | Onde | Estado |

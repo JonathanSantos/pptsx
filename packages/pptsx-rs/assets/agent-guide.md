@@ -12,7 +12,7 @@ Este é o único documento de que você precisa para (1) escrever slides novos e
 
 ## 2. Esqueleto de um deck
 
-Um deck é um arquivo `.tsx` numa pasta sua (`pptsx-rs init <pasta>` cria a pasta pronta: ver §7). As primitivas vêm de `pptsx`; se o projeto tem um design system (§5), os componentes vêm do módulo dele:
+Um deck é um arquivo `.tsx` numa pasta sua (`pptsx-rs init <pasta>` cria a pasta pronta: ver §7). As primitivas vêm de `pptsx`. **Para um deck comum, comece pelo `@pptsx/ds`**, o design system que vem no binário (capa, seção, conteúdo, números, lista, gráfico, tabela: §5); se o projeto tem um design system próprio, os componentes vêm do módulo dele:
 
 ```tsx
 import { Box, Deck, Slide, Text, defineDeck } from 'pptsx';
@@ -80,7 +80,7 @@ Toda prop de `Slide`, `Box`, `Text`, `Image`, `Shape`, `Chart` e `Table` aceita 
 
 ### Arquivo para editar: tema, propriedades, seções, oculto, notas
 
-Para quem vai abrir o `.pptx` e editar no PowerPoint/Keynote. Nada disso muda o layout nem o PNG.
+Para quem vai abrir o `.pptx` e editar no PowerPoint/Keynote. Nada disso muda o layout nem o PNG. O tema também pode vir do próprio deck, `<Deck theme={…}>` (vence o da config): é assim que um design system leva as cores da marca para o arquivo sem pedir config.
 
 ```ts
 // pptsx.config.ts (na pasta de onde você roda o build)
@@ -128,7 +128,7 @@ Unidades: número = **pt**; `'12px'` e `'12pt'` = 12 pt; `'50%'` = percentual do
 | `Box` | `paginate?: boolean` (ver "Paginação"), `shape?` (geometria do fundo/borda, ver "Diagramas"), `href?` (link na caixa inteira), `placeholder?` (§5 "Layout do arquivo") | primitivas/componentes |
 | `Container` | as de `Box`, menos `paginate` e `placeholder`; o tamanho vem do pai e das props (ver "Container") | **uma função** `(box) => elemento`, chamada com o espaço medido |
 | `Text` | `fit`, `minSize`, `maxLines`, `nowrap`/`whiteSpace="nowrap"`, `href`, `paginate` (§4), `placeholder?` (§5) | strings/números e `Span`/`B`/`I`/`Sup`/`Sub` |
-| `Span` | `fontWeight`, `fontStyle`, `color`, `textDecoration`, `fontSize`, `fontFamily`, `verticalAlign` (`'super' \| 'sub'`), `href` (**sem** `lineHeight`: é do Text) | strings/números e outros `Span`/`B`/`I`/`Sup`/`Sub`; **só dentro de `Text`** |
+| `Span` | `fontWeight`, `fontStyle`, `color`, `textDecoration`, `fontSize`, `fontFamily`, `letterSpacing` (o próprio; sem ele, herda o do Text), `verticalAlign` (`'super' \| 'sub'`), `href` (**sem** `lineHeight`: é do Text) | strings/números e outros `Span`/`B`/`I`/`Sup`/`Sub`; **só dentro de `Text`** |
 | `B` / `I` / `Sup` / `Sub` | atalhos de `Span fontWeight="bold"` / `fontStyle="italic"` / `verticalAlign="super"` / `verticalAlign="sub"` | como `Span` |
 | `SlideNumber` | `format?: 'n' \| 'n / total'` (padrão `'n'`), mais as props de texto (`fontSize`, `color`, `fontWeight`…) | nenhum |
 | `Image` | `src: string` (obrigatório; relativo ao arquivo do deck; PNG ou JPEG, SVG vai em `Icon`), `objectFit?: 'contain' \| 'cover'` (padrão `'contain'`), `href?`, `placeholder?` (§5) | nenhum |
@@ -136,7 +136,7 @@ Unidades: número = **pt**; `'12px'` e `'12pt'` = 12 pt; `'50%'` = percentual do
 | `Path` | `d` (obrigatório; `M L H V C S Q T A Z` do SVG), `viewBox?: [w, h]`, `[x, y, w, h]` ou a string do SVG `"x y w h"` (padrão: a caixa do `d`), `fill`, `stroke`, `strokeWidth` (pt), `lineCap`, `lineJoin` (`'miter' \| 'round' \| 'bevel'`), `lineStyle` | nenhum |
 | `Icon` | `src` (obrigatório; `.svg`), `size?` (altura em pt, padrão 24), `color?` (padrão: a cor de texto herdada), `recolor?` (padrão `true`: preto também vira `color`), `render?: 'auto' \| 'shape' \| 'image'` | nenhum |
 | `Connector` | `from`, `to` (ids, obrigatórios), `fromSide`/`toSide` (`'top' \| 'right' \| 'bottom' \| 'left' \| 'auto'`), `route` (`'straight' \| 'elbow'`), `startArrow`/`endArrow` (padrão: só `triangle` no fim), `stroke`, `strokeWidth` (1,5), `lineStyle`, `label`, `labelStyle={{ fontSize, color, background, font }}` (padrões: 12 pt, `#333333`, sem fundo, a fonte herdada do pai) | nenhum (só props; **não aceita CSS**) |
-| `Chart` | `kind` (12, ver "Gráficos") e `data: { categories: string[], series: { name, values: (number \| null)[], color?, as?, axis? }[] }` (obrigatórios; `null` é o ponto vazio: a linha quebra, sem barra nem fatia; `NaN` é erro; scatter: `series: { name, points: [x, y][] }[]`, sem `categories`), `colors?` (por série; na pizza/rosca por fatia), `legend?: boolean \| { position: 'bottom' \| 'top' \| 'left' \| 'right' }` (padrão: só com 2+ séries; pizza/rosca sempre), `labels?: boolean \| { format?, position?: 'outside' \| 'inside' \| 'center' }` `xAxis?`/`yAxis?`/`y2Axis?: { title?, min?, max?, step?, format?, grid?, hidden? }`, `holeSize?` (rosca, 10–90, padrão 50), `smooth?`, `markers?` (linha), `title?`, `size?` (12, tamanho dos rótulos) | nenhum |
+| `Chart` | `kind` (12, ver "Gráficos") e `data: { categories: string[], series: { name, values: (number \| null)[], color?, as?, axis?, lineWidth?, pointColors?, labelPoints? }[] }` (obrigatórios; `null` é o ponto vazio: a linha quebra, sem barra nem fatia; `NaN` é erro; scatter: `series: { name, points: [x, y][] }[]`, sem `categories`), `colors?` (por série; na pizza/rosca por fatia), `legend?: boolean \| { position: 'bottom' \| 'top' \| 'left' \| 'right' }` (padrão: só com 2+ séries; pizza/rosca sempre), `labels?: boolean \| { format?, position?: 'outside' \| 'inside' \| 'center' }` (na linha: `outside` = acima do ponto, `inside` = abaixo, `center` = sobre ele; `format` é o código do Excel em inglês, `'#,##0.0'`, e o `lang` do deck troca os separadores) `xAxis?`/`yAxis?`/`y2Axis?: { title?, min?, max?, step?, format?, grid?, hidden? }`, `holeSize?` (rosca, 10–90, padrão 50), `smooth?`, `markers?` (linha), `lineWidth?` (pt, todas as linhas; padrão 2), `title?`, `size?` (12, tamanho dos rótulos) | nenhum |
 | `Table` | `columns: { header, width?, align?, valign? }[]` e `rows` (obrigatórios; célula = `string \| number \| { text?, children?, colSpan?, rowSpan?, fill?, color?, fontWeight?, fontStyle?, align?, valign?, icon? }`, ver "Tabelas"), `headerRows?` (linhas de cabeçalho acima da de `columns`), `cell?: (ctx) => estilo` (estilo por célula calculado), `header?: { fill?, color?, weight? } \| false` (padrão: negrito sem fundo), `stripe?` (fundo da 2ª, 4ª… linha de dados), `border?` (**cor da grade**, 0,5 pt; sem = sem grade), `cellPadding?` (4 pt), `valign?` (padrão `'top'`), `paginate?`, `repeatHeader?` (padrão `true`), `minSize?`, `fit?: 'shrink' \| 'error'`; texto por `fontSize` (14), `fontFamily`, `color`, `lineHeight` | nenhum |
 
 - `Box` sem fundo nem borda é invisível (só agrupa). Com `backgroundColor`/`border` vira retângulo (arredondado com `borderRadius`).
@@ -219,6 +219,8 @@ Como no browser: os nós em fluxo pintam na ordem do código; um nó **posiciona
 ```tsx
 <Shape kind="ellipse" position="absolute" right={-120} top={-120} width={360} height={360} backgroundColor="#101B33" zIndex={-1} />
 ```
+
+**Decoração entre camadas** (acima do fundo e de um fio, abaixo do texto): todo `zIndex={-1}` pinta antes do fluxo, então um fio em fluxo (`borderTop`, um rodapé) passa por cima de uma decoração absoluta. Para a decoração ficar acima dele e abaixo do texto, suba o texto em vez de descer a decoração: a decoração com `zIndex={0}` (ou sem) e o conteúdo que deve ficar na frente com `position="relative" zIndex={1}`. Ou tire o fio só naquele slide (o rodapé por slide, §4).
 
 ### Baseline (`alignItems="baseline"`)
 
@@ -390,6 +392,7 @@ const RODAPE = (
 - `footer` entra em **todo** slide como uma camada do tamanho do slide com o conteúdo empurrado para a base (não ocupa espaço no fluxo; deixe `padding` inferior no Slide maior que a altura do rodapé — o do exemplo tem ~24 pt, então 40 pt basta — para o corpo não passar por baixo dele). Path: `Slide > Footer > …`.
 - O rodapé **herda** o estilo de texto de cada Slide (`color`, `fontFamily`…), como um filho: num slide de fundo escuro com `color="#FFFFFF"`, o rodapé sai branco. Para cor fixa, declare `color` no Box do rodapé.
 - `SlideNumber` é o número do slide **no arquivo gerado** (as partes paginadas contam), como campo nativo do PowerPoint (atualiza se alguém reordenar). `format="n / total"` acrescenta o total como texto fixo. Também funciona solto num slide, fora do `footer`.
+- **Rodapé por slide:** `<Slide footer={false}>` tira o rodapé do Deck naquele slide (a capa, o encerramento); `<Slide footer={<Outro />}>` troca só ali. Num layout, `defineLayout('Capa', { placeholders, footer: false }, …)` vale para todos os slides dele; o `footer` do próprio Slide vence o do layout. Um DS entrega o rodapé da marca pronto (`<Deck footer={<Rodape />}>` no `starter.tsx`) e tira dos layouts de capa e encerramento.
 
 ### NBSP e `nowrap`
 
@@ -418,11 +421,52 @@ export default defineConfig({
 - **Fontes de um DS:** `createDs({ fonts })` (§5) declara as faces da marca; o deck que registra o DS em `ds` as herda sem repeti-las em `fonts` (a face que a config registrar vence). No DS, use `file` absoluto, relativo ao módulo: `new URL('../fonts/Inter-Regular.ttf', import.meta.url).pathname`.
 - `--embed-fonts` (§7) embute as faces no `.pptx`, mas **só o PowerPoint usa** (o Keynote ignora). Só TrueType de uma face (`.ttf`) com licença que permite embed; o resto gera `font-not-embeddable`.
 
+**Escala por tamanho de slide.** O corpo é em pt do slide, e o slide é mostrado do tamanho da tela: o mesmo 16 pt aparece 25% menor num `wide` (960 pt de largura) do que num `16x9` (720 pt). Um guia de marca pensado para 720 pt pede corpos 1,33× maiores no `wide`:
+
+| papel | 16x9 / 4x3 (720 pt) | wide (960 pt) |
+|---|---|---|
+| título de slide | 28–36 | 36–48 |
+| corpo | 16–20 | 21–26 |
+| rótulo, legenda | 11–13 | 13–16 |
+| rodapé | 9–10 | 11–12 |
+
+O lint confere isso se o deck disser onde vai ser visto: `target: 'projetor' | 'tela' | 'celular'` na config (ou no `createDs`) liga o `text-small` (mínimos de 18, 10 e 22 pt num slide de 720 pt).
+
 ## 5. Design systems: componentes, tokens e tema ficam fora do núcleo
 
 O pptsx é a base, como o React é a base de bibliotecas de componentes: **o núcleo não tem marca**. Tokens, tema, layouts de slide e componentes vivem num design system (DS): um módulo TS à parte (uma pasta do projeto, a pasta `ds/` de uma skill, ou um pacote), ligado ao núcleo só pela API pública. O binário executa o código do DS como executa o deck, e traz dentro dele o **`@pptsx/ds-kit`**, as funções para escrever um DS: `import … from '@pptsx/ds-kit'` funciona numa pasta sem `node_modules`.
 
-**Usar um DS:** importe os componentes pelo caminho do módulo (`import { Content, Stat, tokens } from '../ds/src/index.ts'`, relativo ao deck) ou pelo nome do pacote. As props de cada componente estão no `references/ds.md` da skill e no MCP: `guide({ source: '<nome do DS>' })` e `schema({ source: '<nome do DS>', primitive: 'Stat' })` (tipo, obrigatória ou não, descrição e padrão, lidos das interfaces de props do DS). Registre o DS na config para as regras dele entrarem no `pptsx-rs lint` e o tema no arquivo:
+### O design system do binário (`@pptsx/ds`)
+
+Vem dentro do `pptsx-rs`: o import funciona em qualquer pasta, sem `init`, sem `pptsx.config.ts` e sem instalar nada. É neutro (papel branco, tinta quase preta, fios finos, um destaque) e serve para `16x9`, `4x3` e `wide`.
+
+```tsx
+import { Bullets, Content, Cover, Deck, Stats, defineDeck } from '@pptsx/ds';
+
+export default defineDeck(() => (
+  <Deck>
+    <Cover title="Resultados do quarto trimestre" subtitle="Apresentação ao conselho" date="Março de 2026" />
+    <Content title="Receita cresceu acima do custo" kicker="Indicadores" align="bottom">
+      <Stats items={[{ value: 'R$ 52,4 mi', label: 'Receita líquida', note: '+14,2% sobre o T3' }, { value: '18,6%', label: 'Margem operacional' }]} />
+    </Content>
+    <Content title="Três frentes puxaram o trimestre" kicker="Operação">
+      <Bullets items={[{ title: 'Malha Sul', text: 'Duas rotas novas reduziram o prazo em um dia.' }, { title: 'Contratos anuais', text: 'Onze clientes migraram do frete avulso.' }]} />
+    </Content>
+  </Deck>
+));
+```
+
+| | componentes |
+|---|---|
+| slides inteiros (filhos do `Deck`) | `Cover`, `Section`, `Content`, `Closing` |
+| blocos (filhos de um `Content`) | `Bullets`, `Stats`, `BigNumber`, `Columns`, `Steps`, `Quote`, `Graph` (as props do `Chart`), `DataTable` (as da `Table`), `Split` (dois blocos: `left` e `right`) |
+
+- O `Deck` é o do `@pptsx/ds`, não o do `pptsx`: ele grava as cores no tema do arquivo.
+- **Marca:** `const { Deck, Cover, Content, Stats } = brand({ accent: '#E30613', mode: 'dark', org: 'Aurora', font: 'Inter' })` devolve os mesmos componentes com os tokens da marca (tudo opcional; `mode` é `'light'` ou `'dark'`). `brand()` também devolve `tokens` (`tokens.color.ink`, `dim`, `line`, `soft`, `accent`, `paper`) para o que você montar com primitivas.
+- Prop com nome errado ou faltando é `deck-error` com o conserto ("Você quis dizer `title`?"); lista maior do que o componente desenha também.
+- As props de cada componente, com exemplo: `references/ds.md` da skill, ou MCP `guide({ source: '@pptsx/ds' })`. `pptsx-rs init <pasta>` cria um deck que já o usa; `init --no-ds` cria o de primitivas.
+
+**Usar um DS próprio:** importe os componentes pelo caminho do módulo (`import { Content, Stat, tokens } from '../ds/src/index.ts'`, relativo ao deck) ou pelo nome do pacote. As props de cada componente estão no `references/ds.md` da skill e no MCP: `guide({ source: '<nome do DS>' })` e `schema({ source: '<nome do DS>', primitive: 'Stat' })` (tipo, obrigatória ou não, descrição e padrão, lidos das interfaces de props do DS). Registre o DS na config para as regras dele entrarem no `pptsx-rs lint` e o tema no arquivo:
 
 ```ts
 // pptsx.config.ts
@@ -482,7 +526,7 @@ export const ds = createDs({
 | `createVariants({ base, variants, defaults })` | variantes de props, inclusive responsivas (`variants({ size: { base: 'md', tall: 'lg' } })`) |
 | `slot(valor, padrão)`, `filledSlots(props, nomes)` | conteúdo opcional de um componente (aside, rodapé) |
 | `mapResponsive(valor, fn)` (de `pptsx`) | deriva props de um valor responsivo chave a chave (`mapResponsive(size, (s) => s * 0.7)`): o componente segue o breakpoint sem receber `ctx`. Para decidir **estrutura** (quantos filhos), receba `ctx` e use `ctx.pick`, ou meça com `Container` (§3) |
-| `defineRule(id, severity, (node, ctx) => achados)` | regra do DS no `pptsx-rs lint` (`ctx.component`, `ctx.slide`, `ctx.path`, `ctx.theme`); entra pelo `rules` do `createDs` ou por `lint: { rules }` na config. Prontas: `colorsFromTokens`, `fontsFromTheme`, `maxChildren`, `onlyOnSlide` |
+| `defineRule(id, severity, (node, ctx) => achados)` | regra do DS no `pptsx-rs lint` (`ctx.component`, `ctx.slide`, `ctx.path`, `ctx.theme`, `ctx.size`, `ctx.parent`; o `node` abaixo da tabela); entra pelo `rules` do `createDs` ou por `lint: { rules }` na config. Prontas: `colorsFromTokens`, `fontsFromTheme`, `maxChildren`, `onlyOnSlide` |
 | regra de deck: `{ id, severity, checkDeck(deck, ctx) }` | vista do deck inteiro, uma vez por tamanho: `deck.slides` são os slides resolvidos (`component`, `props`, `css`, `children`, `sourceSlide`); devolve `{ message, slide?, path?, severity? }`. Para ritmo (três slides seguidos com o mesmo layout, deck sem encerramento). Uma regra pode ter `check`, `checkDeck` ou os dois |
 | `node.props` numa regra | os nomes que o autor escreve (`fontSize`, `fontFamily`, `fontWeight`, `fontStyle`, `textAlign`, `backgroundColor` de Shape) e `fittedFontSize` (o corpo depois do fit); os nomes da 0.x (`size`, `font`, `weight`, `fill`) continuam como alias |
 | `createDs({ name, version, components, rules, theme, tokens?, guide?, schema?, fonts?, sizes? })` | o manifesto: o lint lê as regras, o MCP e a skill leem o guia e o schema (`pptsx-rs mcp --ds <caminho>` ou `ds` na config). `guide` é um markdown ou partes `{ title, markdown }`; sem ele, junta os `meta.guide` dos componentes; com `tokens`, as cores deles deixam de aparecer como `off-theme-color` no lint. `fonts` (faces da marca, §4 "Fontes") e `sizes` (os tamanhos para que o DS foi desenhado, ex.: `['wide', '4x3']`) valem para o deck que registra o DS: a config vence quando define os dela |
@@ -515,6 +559,8 @@ export const Conteudo = defineLayout('Conteúdo', {
 - A posição e o estilo de cada placeholder no layout vêm do **1º slide** que usa o layout (o frame calculado nesse tamanho). Os outros slides ligam o nó ao placeholder, mas guardam a própria posição.
 - `Text`/`Image` marcados ficam **ligados** ao placeholder. `Box` marcado só reserva a área no layout (o conteúdo continua como objetos do slide).
 - `fixed` (logotipo, faixa, assinatura) sai no layout do master, atrás do conteúdo; `background` (cor ou `{ image }`) é o fundo do layout.
+- **Placeholder opcional:** `placeholders: ['title?', 'body']` (com `?`): o 1º slide do layout pode não ter título sem gerar `placeholder-unused` (o layout do arquivo sai sem ele).
+- **Rodapé do layout:** `footer: false` tira o `<Deck footer>` dos slides do layout; um conteúdo troca (§4, "Número de slide e rodapé").
 - Sem `defineLayout`, o arquivo fica como antes (sem layouts próprios). Nome do layout único no deck.
 
 ### Receita: um DS de marca do zero
@@ -661,6 +707,17 @@ pptsx-rs skill --ds lumen --name lumen-deck --out lumen-deck   # a skill do time
 - **Diga os limites no `guide` de cada componente** (caracteres, itens por linha, em 16:9 e 4:3), no 1º parágrafo: é ele que vai para o índice do `references/ds.md`. Meça antes de escrever: ponha no `catalog` um caso com o texto no limite e confira o PNG nos dois tamanhos (a largura útil desconta padding e o que divide a linha, como o logo). No JSDoc das props também.
 - **Título que tem de caber em N linhas:** `maxLines={N}` no `Text` do componente. Texto mais longo vira `text-truncated` (warning) no `check` de quem usa, em vez de quebrar calado e só aparecer no PNG.
 - **`{{bin}}` e `{{ds}}`** no `skill/SKILL.md` viram o caminho do binário e o do **arquivo de entrada** do DS dentro da skill (`<pasta-desta-skill>/ds/src/index.tsx`), não o da pasta. O `skill/SKILL.md` só precisa do que é da marca: o gerador acrescenta no fim os fatos do DS (tamanhos, fontes, slides inteiros) e o "Onde achar" das referências.
+- **O nó que a regra recebe:** `node.kind` (`'text'`, `'box'`, `'slide'`…), `node.path`, `node.props` (as do autor, já resolvidas para o tamanho; num Text, `fittedFontSize` = o corpo depois do fit), `node.css` (`backgroundColor`, `border.{top,right,bottom,left}.{width,color}`, `outline.color`, `display`, `flexDirection`, `gridTemplateColumns/Rows`, `boxShadow`, `backgroundImage`, `borderRadius`, `opacity`), `node.runs` num Text (`{ text, color }` por trecho) e `node.children`. Devolva `[]` ou `[{ message, path? }]`:
+
+```ts
+export const corpoMinimo = defineRule('corpo-minimo', 'warning', (node) =>
+  node.kind === 'text' && (node.props.fittedFontSize ?? 99) < 12
+    ? [{ message: `Corpo de ${node.props.fittedFontSize} pt; a marca pede 12 ou mais.` }]
+    : [], 'Texto da marca com 12 pt ou mais.');
+```
+- **Medir os limites de cada componente:** `pptsx-rs limits --ds <DS>` monta um deck com textos de 4 a 360 caracteres em cada prop de texto (com o caso do catálogo) e diz, por tamanho, até onde cabe sem reduzir e reduzindo. Rode **antes** de escrever os limites no `guide` do componente (o olho erra pelo `textSafety`) e de novo quando mudar um corpo ou uma margem.
+- **Contraste dos tokens:** antes de usar um cinza da marca como texto de apoio, meça: `contrastOf('#8A9099', '#FAFAF7')` (do `@pptsx/ds-kit`) abaixo de 4,5 só serve para texto grande; o `check` acusa `contrast-low` quando o texto existe, mas aí o token já está no DS.
+- **O time edita no PowerPoint:** `createDs({ editable: true })` liga `lineBreaks: 'auto'` e `embedFonts` no deck que registra o DS (a config vence); `target` diz onde os decks são vistos (régua do `text-small`).
 - **Regra com descrição:** `defineRule(id, severity, check, 'o que ela cobra')`; as prontas (`colorsFromTokens`…) já trazem a delas, e o `references/ds.md` as mostra.
 - **O que o DS não cobre** (um cronograma, uma tabela de parcelas): o deck monta com as primitivas e os `tokens` exportados pelo DS, seguindo a §6; o lint cobra as cores fora dos tokens.
 
@@ -803,7 +860,7 @@ Com 12 itens de duas linhas, o 16:9 vira 3 slides com o mesmo título e o 4:3, q
 </Pagina>
 ```
 
-Prefira `Chart` a um PNG de gráfico: quem recebe o `.pptx` edita os dados. `kind="line"` para tendência, `kind="pie"` com uma série para composição; os 12 kinds estão em §3 "Gráficos".
+Prefira `Chart` a um PNG de gráfico: quem recebe o `.pptx` edita os dados. `kind="line"` para tendência, `kind="pie"` com uma série para composição; os 12 kinds estão em §3 "Gráficos". Para destacar um ponto (a cor da marca no último mês, só o começo e o fim rotulados), §6.21.
 
 ### 6.9 Tabela de resultados
 
@@ -1013,13 +1070,12 @@ Para uma linha de tendência no scatter, passe-a como outra série de pontos (os
 O deck é uma função pura sobre os dados: troque o arquivo e rode o build de novo. O caminho é relativo ao arquivo do deck, de qualquer pasta de onde o comando rode.
 
 ```tsx
-import { readFileSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
+import { readCsv } from 'pptsx';
 
-// O CSV mais recente de dados/ (vendas-AAAA-MM.csv), em linhas de objetos.
+// O CSV mais recente de dados/ (vendas-AAAA-MM.csv), uma linha por objeto; numbers: true converte os números.
 const arquivo = readdirSync('./dados').filter((n) => n.endsWith('.csv')).sort().at(-1)!;
-const [cabecalho, ...linhas] = readFileSync(`./dados/${arquivo}`, 'utf8').trim().split('\n');
-const campos = cabecalho.split(',');
-const vendas = linhas.map((l) => Object.fromEntries(l.split(',').map((v, i) => [campos[i], v])));
+const vendas = readCsv(`./dados/${arquivo}`, { numbers: true });
 const total = vendas.reduce((soma, v) => soma + Number(v.receita), 0);
 
 <Slide padding={40} gap={12}>
@@ -1029,15 +1085,115 @@ const total = vendas.reduce((soma, v) => soma + Number(v.receita), 0);
 </Slide>
 ```
 
-`Number('')` dá 0: se a célula vazia é "sem dado" (e não zero), passe `null` (`v.receita === '' ? null : Number(v.receita)`), e o gráfico deixa a lacuna. Um texto que não é número dá `NaN`, e o `check` aponta o ponto (`data.series[0].values[3]`).
+- `readCsv(caminho, { separator?, numbers?, decimal? })` (de `pptsx`): aspas, `""`, quebra de linha dentro do campo e o `;` do Excel em português (detectado quando o cabeçalho só tem ele). Sem opções, os valores vêm em texto (célula vazia = `''`). Com `numbers: true`, os números viram número e a **célula vazia vira `null`** (o dado que falta: no gráfico, a lacuna); com `;`, o decimal é a vírgula (`"1.234,5"` → 1234.5), ou o que `decimal` disser. `readJson(caminho)` lê um JSON. Os dois leem ao lado de quem chama (o deck ou o módulo do DS).
+- Sem `numbers`, `Number('')` dá 0: se a célula vazia é "sem dado" (e não zero), passe `null`, e o gráfico deixa a lacuna. Um texto que não é número dá `NaN`, e o `check` aponta o ponto (`data.series[0].values[3]`).
+- **Formatar número:** o `toLocaleString` do motor ignora as opções; use `formatNumber(valor, '#,##0.0', ctx.lang)` (de `pptsx`): o formato é o do Excel e o idioma troca os separadores (`1234.5` → `"1.234,5"` em pt-BR, `"1,234.5"` em en-US; `'0%'` para porcentagem).
+- **Um deck por segmento** (região, cliente): o deck lê `ctx.params` e a CLI faz um por valor. `pptsx-rs build deck.tsx --param regiao=Sul` → `ctx.params.regiao === 'Sul'`; `--each regiao=Sul,Norte,Centro-Oeste` grava `dist/Sul/deck-Sul.16x9.pptx` (e `.pdf` com `--pdf`), `dist/Norte/deck-Norte…`: o nome do arquivo leva o valor, para o anexo dizer de quem é. O idioma chega em `ctx.lang` (`--lang en-US` ou `lang` da config): um layout, o texto por idioma. **Região × idioma num comando só:** repita o `--each`, e `lang` é a chave do idioma: `--each regiao=Sul,Sudeste --each lang=pt-BR,en-US` faz as quatro combinações (`dist/Sul-en-US/deck-Sul-en-US.16x9.pdf`…). `--name` troca o nome base dos arquivos.
 
-Um deck por segmento (região, cliente) ainda não tem flag própria: escreva um `deck.<segmento>.tsx` de duas linhas por segmento, que importa a função do deck e passa o filtro.
+```tsx
+export default defineDeck((ctx) => {
+  const linhas = vendas.filter((v) => !ctx.params.regiao || v.regiao === ctx.params.regiao);
+  return <Deck>{/* … */}</Deck>;
+});
+```
+
+### 6.21 Gráfico com a marca: linha grossa, um ponto em destaque, rótulos escolhidos
+
+`lineWidth` (pt), `pointColors` (uma cor por ponto, `null` = a da série; na barra pinta a barra, na linha põe um marcador) e `labelPoints` (índices; `-1` é o último) são da **série**; saem no gráfico nativo (editável) e na prévia.
+
+```tsx recipe
+<Slide padding={40} gap={8} backgroundColor="#F4F1EA">
+  <Text fontSize={13} fontWeight="bold" letterSpacing={2} color="#6B6670">SEGUIDORES, EM MIL</Text>
+  <Chart kind="line" flex={1} colors={['#16141A']} yAxis={{ grid: false, hidden: true }}
+    data={{ categories: ['jan', 'fev', 'mar', 'abr', 'mai', 'jun'],
+            series: [{ name: 'Seguidores', values: [18, 24, 31, 39, 50, 61], lineWidth: 4,
+                       pointColors: [null, null, null, null, null, '#FF4D2E'], labelPoints: [0, -1] }] }} />
+</Slide>
+```
+
+### 6.22 Régua proporcional (cronograma em semanas)
+
+Uma coluna por semana e cada fase com `gridColumn="início / span semanas"`: os blocos ficam proporcionais à duração, em qualquer tamanho. Se o Box da régua tiver `flex={1}` (altura sobrando), as linhas `auto` esticam para dividir a sobra (`alignContent` é `stretch`, como no CSS): ponha `alignContent="start"`.
+
+```tsx recipe
+<Slide padding={40} gap={12}>
+  <Text fontSize={28} fontWeight="bold">10 semanas, 4 fases</Text>
+  <Box display="grid" gridTemplateColumns="repeat(10, minmax(0, 1fr))" columnGap={4} rowGap={6}>
+    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((s) => <Text key={s} gridRow={1} fontSize={10} color="#6B6670">{s}</Text>)}
+    {[['Imersão', 1, 2, '#16141A', '#FFFFFF'], ['Estratégia', 3, 3, '#16141A', '#FFFFFF'], ['Criação', 6, 3, '#FF4D2E', '#16141A'], ['Entrega', 9, 2, '#16141A', '#FFFFFF']].map(([fase, inicio, semanas, fundo, tinta]) => (
+      <Text key={fase} gridRow={2} gridColumn={`${inicio} / span ${semanas}`} backgroundColor={fundo} color={tinta} fontSize={13} fontWeight="bold" padding="8 10">{fase}</Text>
+    ))}
+  </Box>
+</Slide>
+```
+
+### 6.23 Número grande com unidade pequena
+
+O número com tracking fechado e a unidade em `Span` com o próprio `letterSpacing` (sem ele, herda o do número e fica espremida); os trechos de um Text dividem a linha de base.
+
+```tsx recipe
+<Slide padding={40} gap={4}>
+  <Text fontSize={13} letterSpacing={2} color="#6B6670">INVESTIMENTO</Text>
+  <Text fontSize={120} fontWeight={300} letterSpacing={-4} lineHeight={1}>
+    <Span fontSize={32} letterSpacing={0}>R$ </Span>380<Span fontSize={32} letterSpacing={0}> mil</Span>
+  </Text>
+</Slide>
+```
+
+### 6.24 Conteúdo colado no fundo, fios alinhados entre colunas
+
+Num grid de linhas compartilhadas (número, título com fio, descrição), os fios ficam na mesma altura mesmo com descrições de tamanhos diferentes, e a 1ª linha `minmax(0, 1fr)` empurra tudo para baixo. Resolve também o `justifyContent="space-between"` que desalinha cartões de alturas diferentes.
+
+```tsx recipe
+<Slide padding={40} gap={16}>
+  <Text fontSize={28} fontWeight="bold">O que fazemos</Text>
+  <Box flex={1} display="grid" gridTemplateColumns="repeat(3, minmax(0, 1fr))" gridTemplateRows="minmax(0, 1fr) auto auto" columnGap={24}>
+    {[['01', 'Estratégia', 'Território e posicionamento antes de qualquer peça.'], ['02', 'Identidade', 'Nome, símbolo e sistema visual.'], ['03', 'Conteúdo', 'Linha editorial com voz própria, sem fórmula e sem pressa.']].map(([n, titulo, texto], i) => [
+      <Text key={`n${i}`} gridColumn={i + 1} gridRow={1} alignSelf="end" fontSize={48} fontWeight={300}>{n}</Text>,
+      <Text key={`t${i}`} gridColumn={i + 1} gridRow={2} borderTop="1px solid #D9D2C3" paddingTop={8} fontSize={18} fontWeight="bold">{titulo}</Text>,
+      <Text key={`d${i}`} gridColumn={i + 1} gridRow={3} fontSize={14} color="#6B6670">{texto}</Text>,
+    ])}
+  </Box>
+</Slide>
+```
+
+### 6.25 Cronograma (Gantt) em `Table`
+
+As semanas como colunas e a célula pintada (`fill`) onde a frente está ativa: editável no PowerPoint como tabela.
+
+```tsx recipe
+<Slide padding={40} gap={12}>
+  <Text fontSize={28} fontWeight="bold">Cronograma</Text>
+  <Table fontSize={12}
+    columns={[{ header: 'Frente', width: 140 }, ...['S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'].map((s) => ({ header: s, align: 'center' }))]}
+    rows={[['Pesquisa', 1, 3], ['Identidade', 3, 6], ['Lançamento', 6, 8]].map(([frente, de, ate]) =>
+      [frente, ...[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (s >= de && s <= ate ? { text: '', fill: '#FF4D2E' } : ''))])} />
+</Slide>
+```
+
+### 6.26 Cartão que muda de estrutura no 4:3
+
+O mesmo cartão em coluna no 16:9 (três lado a lado) e em linha no 4:3 (um embaixo do outro), só com props responsivas.
+
+```tsx recipe
+<Slide padding={40} gap={16}>
+  <Text fontSize={28} fontWeight="bold">Resultados</Text>
+  <Box display="grid" gridTemplateColumns={{ base: 'repeat(3, minmax(0, 1fr))', tall: 'minmax(0, 1fr)' }} gap={12} flex={1}>
+    {[['+212%', 'de engajamento em seis meses'], ['61 mil', 'seguidores no fim do projeto'], ['4,8', 'de nota média nas avaliações']].map(([valor, rotulo]) => (
+      <Box key={valor} backgroundColor="#F4F1EA" padding={16} display="flex" flexDirection={{ base: 'column', tall: 'row' }} alignItems={{ base: 'flex-start', tall: 'center' }} gap={{ base: 4, tall: 16 }}>
+        <Text fontSize={{ base: 40, tall: 32 }} fontWeight="bold" flexShrink={0}>{valor}</Text>
+        <Text fontSize={14} color="#6B6670">{rotulo}</Text>
+      </Box>
+    ))}
+  </Box>
+</Slide>
+```
 
 ## 7. CLI e fluxo de trabalho
 
-**Caminho preferido, se o servidor MCP do pptsx estiver conectado** (é o próprio binário: `pptsx-rs mcp`, com `--ds <caminho|pacote>` para registrar um DS): use as ferramentas em vez do shell — `diagnose({ deck })` para iterar (rápido, sem PNG), `preview({ deck, size, slide })` para ver um slide, `build({ deck, sizes })` no fim (grava o .pptx e devolve o overview), `lint({ deck })`, `guide({ section: "§8" })` e `schema({ primitive: "text" })` para consultar. `isError: true` quer dizer que o deck tem diagnóstico `error` (a ferramenta funcionou). Sem o MCP, a CLI abaixo faz o mesmo.
+**Caminho preferido, se o servidor MCP do pptsx estiver conectado** (é o próprio binário: `pptsx-rs mcp`, com `--ds <caminho|pacote>` para registrar um DS): use as ferramentas em vez do shell — `diagnose({ deck })` para iterar (rápido, sem PNG), `preview({ deck, size, slide })` para ver um slide, `build({ deck, sizes, pdf?, params? })` no fim (grava o .pptx e devolve o overview), `lint({ deck })`, `guide({ section: "§8" })` e `schema({ primitive: "text" })` para consultar. `isError: true` quer dizer que o deck tem diagnóstico `error` (a ferramenta funcionou). Sem o MCP, a CLI abaixo faz o mesmo.
 
-**Pasta nova:** `pptsx-rs init <pasta>` cria `deck.tsx` de exemplo, `tsconfig.json`, `pptsx.config.ts`, `assets/`, `.gitignore`, `package.json` (só `"type": "module"`) e os tipos para o editor em `.pptsx/types/` (de `pptsx` e de `@pptsx/ds-kit`: o editor confere o deck sem `npm install`). Com `--ds <caminho|pacote>`, o deck já importa os componentes do DS e a config o registra. Num projeto que já existe, `pptsx-rs types <pasta>` grava só os tipos. Imports `from 'pptsx'`; imagens relativas ao deck (`'./assets/foto.png'`). Tokens, layouts e componentes **não** vêm no núcleo: use primitivas ou um design system (§5).
+**Pasta nova:** `pptsx-rs init <pasta>` cria `deck.tsx` de exemplo (com o `@pptsx/ds`, o design system do binário; `--no-ds` para um deck só de primitivas), `tsconfig.json`, `pptsx.config.ts`, `assets/`, `.gitignore`, `package.json` (só `"type": "module"`, para o editor tratar o deck como módulo ES; nada de `npm install`) e os tipos para o editor em `.pptsx/types/` (de `pptsx`, de `@pptsx/ds` e de `@pptsx/ds-kit`: o editor confere o deck sem `npm install`). Com `--ds <caminho|pacote>`, o deck já importa os componentes do DS e a config o registra. Num projeto que já existe, `pptsx-rs types <pasta>` grava só os tipos. Imports `from 'pptsx'`; imagens relativas ao deck (`'./assets/foto.png'`). Tokens, layouts e componentes **não** vêm no núcleo: use o `@pptsx/ds`, um design system próprio (§5) ou primitivas.
 
 ```
 pptsx-rs check deck.tsx --size 16x9,4x3 --json     # só os diagnósticos, sem gravar nada: o ciclo de correção
@@ -1047,11 +1203,12 @@ pptsx-rs lint  deck.tsx                            # regras da engine e as do DS
 
 | comando | o que faz |
 |---|---|
-| `build <deck.tsx>` | grava os arquivos abaixo. Flags: `--size`, `--out` (padrão `dist/`), `--preview native\|none` e `--preview-width 1280` (os PNGs), `--lang pt-BR`, `--line-breaks forced\|auto` (padrão `forced`: cada linha medida vira quebra manual, igual ao PNG), `--embed-fonts`, `--watch` (refaz a cada mudança salva), `--serve [--port 4173]` (preview ao vivo no navegador) |
+| `build <deck.tsx>` | grava os arquivos abaixo. Flags: `--size`, `--out` (padrão `dist/`), `--preview native\|none` e `--preview-width 1280` (os PNGs; maior para ler detalhe), `--only 3` ou `2,5-7` (PNG só desses slides, sem overview; o `.pptx` sai inteiro), `--pdf` (`<deck>.<tamanho>.pdf` ao lado), `--param chave=valor` e `--each chave=a,b` (§6.20), `--lang pt-BR` (também `ctx.lang`), `--line-breaks forced\|auto` (padrão `forced`: cada linha medida vira quebra manual, igual ao PNG), `--embed-fonts`, `--watch` (refaz a cada mudança salva), `--serve [--port 4173]` (preview ao vivo no navegador) |
 | `check <deck.tsx>` | avalia e mede sem gravar; `--json` põe **só** a lista de diagnósticos no stdout; `--debug` imprime o frame (em pt) de cada nó |
-| `lint <deck.tsx>` | riscos antes do build (`legacy-prop`, `keynote-line-height`, `grid-fr`, `slide-display-flex`, `off-theme-color`, `structure`) e as regras dos DS da config; `--json` |
+| `lint <deck.tsx>` | riscos antes do build (`legacy-prop`, `keynote-line-height`, `grid-fr`, `slide-display-flex`, `off-theme-color`, `structure`), leitura e espaço (`text-small` com `target`, `slide-sparse`, `chart-cramped`), `font-not-embedded`, e as regras dos DS da config; `--json` |
 | `init [pasta]`, `types [pasta]` | a pasta do deck e os tipos do editor (acima) |
-| `skill`, `mcp` | a skill para agentes e o servidor MCP (§5 e o topo desta seção) |
+| `skill`, `mcp` | a skill para agentes e o servidor MCP (§5 e o topo desta seção). `--ds` aceita a pasta do DS ou o arquivo de entrada (a raiz é a pasta com `package.json`, `starter.tsx` ou `skill/`). `skill --verify` roda `init` + `build` com o binário da skill numa pasta limpa; `--force` recria a pasta (só uma pasta de skill); `--bins <pasta>` leva os binários de outros sistemas (as pastas da release) com lançadores `bin/pptsx` e `bin\\pptsx.cmd`; `{{ds-dir}}` no `skill/SKILL.md` e no `starter.tsx` é a pasta da entrada do DS |
+| `limits --ds <DS>` | quantos caracteres cabem em cada prop de texto dos componentes do DS, por tamanho (§5) |
 
 `--size` aceita `16x9`, `16x10`, `4x3`, `wide` ou `10x7.5in`, separados por vírgula; sem ele vale `sizes` da config, senão o do DS registrado, senão `16x9`. `16x9` e `wide` têm a mesma proporção em escalas diferentes (720 × 405 e 960 × 540 pt): um DS desenhado num deles estoura no outro. `--out` é relativo à pasta de onde o comando roda.
 
@@ -1066,12 +1223,13 @@ dist/
 └── deck.diagnostics.json      ← todos os diagnósticos, todos os tamanhos
 ```
 
-- `check --json` põe no stdout **só** a lista de diagnósticos (`[]` = limpo); o progresso vai para o stderr. Se o deck nem rodar (erro de sintaxe, texto fora de `<Text>`…), a mensagem sai no stderr com `arquivo:linha:coluna` e o código de saída é 1.
+- `check --json` põe no stdout **só** a lista de diagnósticos (`[]` = limpo); o progresso vai para o stderr. Se o deck nem rodar (erro de sintaxe, componente que não existe, prop com valor inválido, texto fora de `<Text>`…), a lista tem **um** diagnóstico `error` no slide 0: `deck-error` (com `data.file`, `data.line`, `data.column`), `structure` ou `legacy-prop` (com o `path` do nó). A mesma mensagem sai no stderr e o código de saída é 1. O `lint --json` devolve o mesmo achado em `findings`. A avaliação para no primeiro erro: corrija e rode de novo.
 - **Exit code**: `1` se houver qualquer diagnóstico `error` ou falha; `0` caso contrário. `warning`/`info` não falham. No `lint`, `warning` também sai 1 (é um risco a tratar); só `info` sai 0.
 - Sempre gere **os dois tamanhos** (`16x9,4x3`, ou os do DS); inclua `wide` se o deck usa esse breakpoint.
-- **PDF** não sai do pptsx. O `.pptx` aberto no PowerPoint ou no Keynote exporta PDF com texto; juntar os PNGs (`--preview-width 2000`) dá um PDF só de imagem.
-- **O time vai editar no PowerPoint:** `lineBreaks: 'auto'` (sem uma quebra manual por linha medida; o texto reflui ao editar) e `embedFonts: true` com fonte própria. O arquivo tem um layout só, a não ser que o deck use `defineLayout` (§5): "Novo slide" no PowerPoint sai sem a marca.
-- Config opcional `pptsx.config.ts` (`defineConfig({ fonts?, sizes?, lang?, textSafety?, lineBreaks?, embedFonts?, theme?, document? })`), lida da pasta do deck (ou da mais próxima acima dela); flags vencem a config.
+- **PDF:** `build --pdf` grava `<deck>.<tamanho>.pdf`, uma página vetorial por slide visível (o oculto fica de fora), do mesmo desenho do PNG. O texto vai como contorno: nítido em qualquer zoom e sem fonte faltando no leitor, mas **não selecionável** (para texto selecionável, exporte o `.pptx` pelo PowerPoint ou Keynote).
+- **Ver um slide rápido:** `build deck.tsx --only 3 --preview-width 2400` gera só o PNG do slide 3, grande; o número é o do arquivo gerado (o do overview).
+- **O time vai editar no PowerPoint:** `editable: true` na config (ou no `createDs`) liga `lineBreaks: 'auto'` (o texto reflui ao editar, sem uma quebra manual por linha medida; a caixa continua do tamanho calculado, sem o "ajustar texto" automático do PowerPoint) e `embedFonts` (as faces da marca que o deck usa vão no arquivo); o lint avisa (`font-not-embedded`) quando a fonte da marca não vai. O arquivo tem um layout só, a não ser que o deck use `defineLayout` (§5): "Novo slide" no PowerPoint sai sem a marca.
+- Config opcional `pptsx.config.ts` (`defineConfig({ fonts?, sizes?, lang?, textSafety?, lineBreaks?, embedFonts?, editable?, target?, theme?, document? })`), lida da pasta do deck (ou da mais próxima acima dela); flags vencem a config.
 - **`textSafety`** (padrão `0.97`): o texto quebra em 97% da largura da área, uma folga para a diferença de renderização entre PowerPoint, Keynote e o preview. Um título medido "no limite" quebra antes do que o PNG parece permitir: ao escrever os limites de um DS, meça com o `check` e não pelo olho.
 
 ## 8. Diagnósticos
@@ -1109,8 +1267,11 @@ Campos de `data` (opcionais): `overflowPt`/`overflowPct`, `fromSize`/`toSize`, `
 | code | severity | causa | correção típica |
 |---|---|---|---|
 | `text-shrunk` | info | o texto (ou a tabela inteira) foi reduzido e coube | nada; se ficou pequeno, encurte ou dê área |
+| `deck-error` | error | o deck não avaliou: erro de sintaxe, nome não definido, import que não existe, algo fora do subconjunto de JS (slide 0; `data.file`, `data.line`, `data.column`) | corrija a linha apontada e rode de novo (um erro por vez) |
+| `structure` | error | prop com valor inválido (`color="azul"`, `<Chart kind="pizza">`, `<Chart>` sem `kind` ou sem `data`), texto fora de `<Text>`, filho no lugar errado (slide 0, com o `path`) | a mensagem diz o valor aceito |
+| `contrast-low` | warning / info | o texto e a cor pintada atrás dele (a caixa, a forma que o contém, o fundo do slide ou o `light1` do tema) ficam abaixo do WCAG AA: 4,5:1 no texto comum, 3:1 no grande (18 pt, ou 14 pt em negrito). Abaixo de 3:1 é **warning** (custa ler); entre 3:1 e 4,5:1 num texto comum, **info**. `data`: `ratio`, `required`, `color`, `background`. Fundo de imagem ou degradê não é medido | escureça o texto ou clareie o fundo (ou o contrário); num tom da marca sobre branco, use-o em texto grande |
 | `text-overflow` | error | `shrink` chegou em `minSize` e não cabe, `fit="error"` estourou, ou a área é 0 pt. `data.axis: "width"`: `nowrap` mais largo que a área | com `causedBy`: corrija a causa. Senão: encurte; dê área (`flex={1}` no contêiner, menos padding/gap/borda); baixe `minSize`; divida o slide; `fit="truncate"`. Numa célula de grid de altura fixa: track `auto` |
-| `text-word-broken` | warning | palavra mais larga que a linha, partida por caractere | abrevie ("R$ 52,4 mi"); dê largura; reduza o `fontSize` do valor. Tabela: `width` maior na coluna citada |
+| `text-word-broken` | warning | palavra mais larga que a linha, partida por caractere (com `data.cause: "flex-basis-0"`: o `flex={0}` deu largura 0 ao texto numa linha) | abrevie ("R$ 52,4 mi"); dê largura; reduza o `fontSize` do valor. Tabela: `width` maior na coluna citada |
 | `table-overflow` | error | a `Table` não cabe nem no `minSize`; `data.shownRows` de `data.totalRows` cabem | `paginate` na Table, menos linhas, texto mais curto, mais área |
 | `table-cell-icon` | info | a tabela tem ícone em célula: o ícone sai como forma **sobre** a tabela (não acompanha se a tabela for movida no PowerPoint) | nada; se a tabela vai ser editada, tire o ícone |
 | `text-illegible` | warning | o shrink desceu abaixo de 10 pt (só com `minSize` < 10) | encurte ou dê área |
@@ -1118,7 +1279,7 @@ Campos de `data` (opcionais): `overflowPt`/`overflowPct`, `fromSize`/`toSize`, `
 | `box-overflow` | error | filhos em fluxo (tamanhos fixos, margens, gap, padding, borda) somam mais que a área de conteúdo; linhas do wrap que não cabem; item maior que a sua **célula de grid** | reduza fixos/gap/margens; `flexShrink` volta a 1; troque fixos por `flex`/`%`; no grid, track `auto` ou `minmax(auto, …)`; no wrap, dê altura ou menos itens |
 | `out-of-slide` | error | nó **em fluxo** fora do slide | reduza; use `%`/`flex`; decoração → `position="absolute"` |
 | `module-warning` | warning | um módulo do deck ou do design system chamou `console.warn`/`console.error` durante o build (um ícone com nome desconhecido que caiu num padrão, por exemplo); slide 0, sem path | faça o que a mensagem diz (corrija o nome, a prop); o aviso vem do código, não do layout |
-| `css-not-emitted` | warning | propriedade CSS sem de/para no PPTX (`overflow: hidden`, `conic-gradient`, `filter`, `scale`/`skew`, sombra `inset`/`spread`/múltipla, sombra sem fundo, raio por canto, raio com bordas diferentes por lado, track fora do subconjunto, rotate em Chart/Table, propriedade desconhecida). O preview também não desenha | remova ou troque por uma suportada (§3); se o efeito é dispensável, ignore |
+| `css-not-emitted` | warning | propriedade CSS sem de/para no PPTX (`overflow: hidden`, `conic-gradient`, `filter`, `scale`/`skew`, sombra `inset`/`spread`/múltipla, sombra sem fundo, raio por canto, raio com bordas diferentes por lado, track fora do subconjunto, rotate em Chart/Table, propriedade desconhecida). Nome parecido com uma prop que existe (`fontsize`, `font-size`, `colour`, `bg`): a mensagem pergunta "Você quis dizer `fontSize`?" e `data.suggestion` traz o nome certo. O preview também não desenha | remova ou troque por uma suportada (§3); se o efeito é dispensável, ignore |
 | `slide-continued` | info | um `Box paginate` (itens), `Text paginate` (`data.kind: "text"`, linhas) ou `Table paginate` (`data.kind: "table"`, linhas da tabela) virou `data.parts` slides | nada; partes desequilibradas → `fontSize`/`gap` responsivos |
 | `font-weight-fallback` | warning | `fontWeight` sem face registrada a até 100; `data.requestedWeight` / `data.usedWeight` | registre a face desse peso em `fonts` ou use um peso que existe |
 | `link-target-missing` | error | `href="slide:N"` com N maior que os slides do `<Deck>`; o link não sai | corrija o N (número do `<Slide>` no seu Deck, a partir de 1) |
@@ -1127,13 +1288,15 @@ Campos de `data` (opcionais): `overflowPt`/`overflowPct`, `fromSize`/`toSize`, `
 | `image-missing` | warning | o arquivo de um `Image` (ou de um `backgroundImage: url(…)`) não existe ou não abre; a mensagem traz o caminho resolvido. O `Image` sai como um retângulo cinza; o fundo, não sai | corrija o caminho (relativo à pasta do deck) ou ponha o arquivo lá; se a imagem ainda vai chegar, o retângulo cinza serve de lugar |
 | `font-missing` | error | família não registrada ou não achada; único diagnóstico desse Text | tire `fontFamily` (Arial), registre a face ou instale |
 | `connector-target-missing` | error | `from`/`to` de um `Connector` sem nó com esse `id` no slide (a mensagem lista os ids do slide); o conector não sai | ponha `id` no nó certo ou corrija o nome |
-| `placeholder-unused` | info | o layout declara um placeholder que nenhum nó do 1º slide dele marca (`data.layout`, `data.placeholders`); ele não sai no layout | marque um nó com `placeholder="…"` ou tire o nome da lista |
+| `placeholder-unused` | info | o layout declara um placeholder que nenhum nó do 1º slide dele marca (`data.layout`, `data.placeholders`); ele não sai no layout | marque um nó com `placeholder="…"`, tire o nome da lista ou marque-o como opcional (`'title?'`) |
 | `connector-omitted` | info | com `paginate`, as duas pontas caíram em slides diferentes; o conector não sai | tire um dos nós do Box paginate ou encurte a lista |
 | `icon-rasterized` | info | o SVG do `Icon` saiu como imagem (motivo na mensagem: gradiente, `transform`, `<defs>`, opacidade, texto…) ou `render="image"` | aceite, ou simplifique o SVG para só formas e cores sólidas |
 | `path-invalid` | error | o `d` de um `Path` tem comando fora de `M L H V C S Q T A Z` ou número malformado; nada é desenhado | corrija o `d` (a mensagem diz o trecho) |
 | `container-unsized` | warning | um `Container` recebeu largura ou altura 0: o pai depende do conteúdo, e o `Container` não dá tamanho pelo conteúdo | `flex={1}` (com altura no pai), `width`/`height`, ou uma célula de grid com tamanho |
 | `container-depth` | error | `Container` aninhado além de 3 níveis; o de dentro ficou vazio | meça uma vez no nível de fora e passe `box` para baixo |
 | `font-not-embeddable` | warning | com `--embed-fonts`: face não embutível (`.ttc`, `.otf` CFF, licença) | `.ttf` de uma face com licença de embed |
+
+Só no `lint` (info): `font-not-embedded` (a fonte da config/DS não vai no arquivo; `embedFonts` ou `editable`), `text-small` (com `target`: corpo abaixo do mínimo do destino, um achado por tamanho com os slides), `slide-sparse` (conteúdo em menos de 10% do slide), `chart-cramped` (gráfico menor que ~200 × 120 pt num slide de 720 pt).
 
 Mensagens reais:
 
@@ -1227,6 +1390,12 @@ Só um nó paginate (<Box paginate> ou <Text paginate>) por slide; encontrados 2
 - **Borda ocupa espaço**: `border="6px solid …"` num Box de altura fixa tira 12 pt da área de conteúdo; um texto que cabia pode estourar.
 - **Margens contam**: filhos com `marginTop`/`marginBottom` somam na altura do pai; o `box-overflow` diz quanto.
 - **`{ tall: 24 }` sem `base`** é erro. Sempre `{ base: 20, tall: 24 }`.
+- **Armadilhas de props responsivas e de dados:**
+  - `width="auto"` (e `height`, `min*`, `top/left…`, `{ base: 'auto', tall: 230 }`) vale, como no CSS; `maxWidth="none"` também.
+  - `flex={0}` **não** é "sem flex": é base 0 sem crescer, e um Text numa linha fica com 0 pt (o diagnóstico diz `Causa provável: flex={0}`). Para "não cresce", `flexGrow={0}` ou `flex="0 0 auto"`; nunca `flex={{ base: 0, … }}`.
+  - Um `Span` herda o `letterSpacing` do Text; dê o dele (`letterSpacing={0}`) para a unidade pequena ao lado de um número de tracking fechado.
+  - Nos dados do gráfico, `null` é o ponto vazio (a linha quebra) e `NaN`/`Infinity` é erro com o ponto (`data.series[i].values[j]`); `Number('')` é 0, não vazio.
+- **Decoração fora do slide** (o símbolo cortado pela borda, `right={-120}`): é recorte do próprio slide, que PowerPoint e Keynote fazem na apresentação; no modo de edição a forma aparece inteira, passando da borda.
 - **`wide` vence `tall`**: num tamanho que é os dois, `{ base: 20, tall: 24, wide: 26 }` dá 26. O preset `wide` (960×540) **não** é `tall`; 16x10 (proporção 1,6) também **não**: cai no `base`.
 - **Não dá para desligar uma prop por breakpoint** (`{ base: '80%', tall: undefined }` continua `'80%'`): dê outro valor, ou esconda o nó inteiro com `display`.
 - **Props da 0.x** (`direction`, `align`, `justify`, `grow`, `shrink`, `fill`, `stroke`, `radius` em Box; `size`, `weight`, `italic`, `font`, `align` em Text) saíram na 1.0 e param o build com a troca: escreva CSS (a tabela de trocas está no apêndice).

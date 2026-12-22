@@ -211,11 +211,33 @@ fn chart_value(v: &Value) -> Option<f64> {
     Some(v.to_num()).filter(|n| n.is_finite())
 }
 
-pub(super) fn chart_spec(cx: &Cx, props: &Props, t: &Inherit) -> Option<crate::objects::ChartSpec> {
-    use crate::objects::{CHART_PALETTE, ChartKind, ChartSpec, LabelPosition, Series};
-    let kind_name = cx.string(props, "kind")?;
-    let hole = cx.num(props, "holeSize").map_or(50, |h| h.clamp(10.0, 90.0) as u32);
-    let kind = match kind_name.as_str() {
+/// Índices de ponto do autor: inteiros a partir de 0, e negativos contam do fim (-1 é o último), como `at()`.
+/// Fora da série, somem (o validador já avisou).
+fn point_indices(list: &[Value], count: usize) -> Vec<usize> {
+    let n = count as i64;
+    let mut out: Vec<usize> = list
+        .iter()
+        .filter_map(|v| {
+            let k = v.to_num();
+            if !k.is_finite() {
+                return None;
+            }
+            let k = k.trunc() as i64;
+            let k = if k < 0 { n + k } else { k };
+            (0..n).contains(&k).then_some(k as usize)
+        })
+        .collect();
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+
+/// Os `kind` do Chart, na ordem do guia: o validador recusa os outros com esta lista na mensagem.
+pub const CHART_KINDS: [&str; 12] = ["bar", "barH", "stackedBar", "stackedBarH", "stackedBar100", "line", "area", "stackedArea", "pie", "doughnut", "scatter", "combo"];
+
+fn chart_kind(name: &str, hole: u32) -> Option<crate::objects::ChartKind> {
+    use crate::objects::ChartKind;
+    Some(match name {
         "bar" => ChartKind::Bar { horizontal: false, grouping: "clustered" },
         "barH" => ChartKind::Bar { horizontal: true, grouping: "clustered" },
         "stackedBar" => ChartKind::Bar { horizontal: false, grouping: "stacked" },
@@ -229,7 +251,14 @@ pub(super) fn chart_spec(cx: &Cx, props: &Props, t: &Inherit) -> Option<crate::o
         "scatter" => ChartKind::Scatter,
         "combo" => ChartKind::Combo,
         _ => return None,
-    };
+    })
+}
+
+pub(super) fn chart_spec(cx: &Cx, props: &Props, t: &Inherit) -> Option<crate::objects::ChartSpec> {
+    use crate::objects::{CHART_PALETTE, ChartKind, ChartSpec, LabelPosition, Series};
+    let kind_name = cx.string(props, "kind")?;
+    let hole = cx.num(props, "holeSize").map_or(50, |h| h.clamp(10.0, 90.0) as u32);
+    let kind = chart_kind(&kind_name, hole)?;
     let Some(Value::Object(data)) = cx.get(props, "data") else { return None };
     let categories: Vec<String> = match data.get("categories") {
         Some(Value::Array(c)) => c.borrow().iter().map(Value::to_js_string).collect(),
@@ -266,13 +295,23 @@ pub(super) fn chart_spec(cx: &Cx, props: &Props, t: &Inherit) -> Option<crate::o
                         .collect(),
                     _ => Vec::new(),
                 };
+                let count = values.len().max(points.len());
                 Some(Series {
                     name: o.get("name").map(Value::to_js_string).unwrap_or_default(),
-                    values,
-                    points,
                     color: cx.color(o, "color").unwrap_or_else(|| color_at(i)),
                     line: cx.string(o, "as").as_deref() == Some("line"),
                     secondary: cx.string(o, "axis").as_deref() == Some("secondary"),
+                    line_width: cx.num(o, "lineWidth").filter(|w| w.is_finite() && *w > 0.0),
+                    point_colors: match o.get("pointColors") {
+                        Some(Value::Array(list)) => list.borrow().iter().map(|c| if c.is_nullish() { None } else { parse_color(&c.to_js_string()) }).collect(),
+                        _ => Vec::new(),
+                    },
+                    label_points: match o.get("labelPoints") {
+                        Some(Value::Array(list)) => Some(point_indices(&list.borrow(), count)),
+                        _ => None,
+                    },
+                    values,
+                    points,
                 })
             })
             .collect(),
@@ -304,6 +343,7 @@ pub(super) fn chart_spec(cx: &Cx, props: &Props, t: &Inherit) -> Option<crate::o
     let label_color = label_options.as_ref().and_then(|o| cx.color(o, "color"));
     Some(ChartSpec {
         kind,
+        line_width: cx.num(props, "lineWidth").filter(|w| w.is_finite() && *w > 0.0),
         point_colors: if pie { (0..categories.len()).map(color_at).collect() } else { Vec::new() },
         categories,
         series,
@@ -324,4 +364,17 @@ pub(super) fn chart_spec(cx: &Cx, props: &Props, t: &Inherit) -> Option<crate::o
         y_axis: axis_of(cx, props, "yAxis"),
         y2_axis: axis_of(cx, props, "y2Axis"),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_listed_chart_kind_has_a_spec() {
+        for name in CHART_KINDS {
+            assert!(chart_kind(name, 50).is_some(), "{name} está em CHART_KINDS e não vira gráfico");
+        }
+        assert!(chart_kind("pizza", 50).is_none());
+    }
 }

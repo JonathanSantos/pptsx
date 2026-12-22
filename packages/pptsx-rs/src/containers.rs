@@ -69,7 +69,6 @@ fn with_first(first: Vec<Diag>, rest: Diags) -> Diags {
 /// O deck com o conteúdo que cada função de Container devolveu no lugar da função (para o lint,
 /// que anda nos elementos). Containers sem medida (ou no Fixed/Footer) ficam vazios.
 pub fn filled_deck(deck: &Element, run: &ContainerRun) -> Rc<Element> {
-    let footer = deck.props.get("footer").is_some_and(|f| !matches!(f, Value::Undefined | Value::Null | Value::Bool(false)));
     let mut index = 0;
     let children = deck
         .children
@@ -78,6 +77,7 @@ pub fn filled_deck(deck: &Element, run: &ContainerRun) -> Rc<Element> {
             Value::Element(slide) if slide.kind == Kind::Slide => {
                 let path = crate::model::segment_of(slide);
                 let fixed = matches!(slide.props.get(LAYOUT_KEY), Some(Value::Object(o)) if o.get("fixed").is_some_and(|v| !matches!(v, Value::Undefined | Value::Null | Value::Bool(false))));
+                let footer = crate::model::footer_of(deck, slide).is_some();
                 let extra: Vec<&str> = [fixed.then_some("Fixed"), footer.then_some("Footer")].into_iter().flatten().collect();
                 let filled = fill(slide, &path, &extra, index, run);
                 index += 1;

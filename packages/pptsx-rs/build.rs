@@ -1,5 +1,6 @@
 //! O binário embute o que está em `assets/`: o guia do agente, o schema das primitivas, os `.d.ts` do pptsx
-//! (para o `init`/`types`) e o `@pptsx/ds-kit` (JS que o avaliador serve e `.d.ts` para o editor). Os arquivos
+//! (para o `init`/`types`), o `@pptsx/ds-kit` (JS que o avaliador serve e `.d.ts` para o editor) e o `@pptsx/ds` (o design
+//! system neutro, em TSX, com o `.d.ts` do editor). Os arquivos
 //! de `assets/` são os originais: este build só gera as listas com `include_str!` de cada um, sem copiar
 //! nada de fora do crate.
 use std::fs;
@@ -40,4 +41,5 @@ fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     embed("pptsx-types", "pptsx_types.rs", "FILES", "(caminho relativo, conteúdo) de cada .d.ts do pptsx.", &|rel| rel.ends_with(".d.ts"));
     embed("ds-kit", "ds_kit.rs", "DS_KIT_FILES", "(caminho relativo, conteúdo) de cada arquivo do @pptsx/ds-kit embutido (.js e .d.ts).", &|rel| rel.ends_with(".js") || rel.ends_with(".d.ts"));
+    embed("ds", "ds.rs", "DS_FILES", "(caminho relativo, conteúdo) de cada arquivo do @pptsx/ds embutido (.ts, .tsx e o .d.ts do editor).", &|rel| rel.ends_with(".ts") || rel.ends_with(".tsx"));
 }

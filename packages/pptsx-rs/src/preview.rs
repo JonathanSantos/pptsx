@@ -154,10 +154,11 @@ fn draw_lines(out: &mut String, fonts: &Fonts, laid: &Laid, runs: &[RunInput], c
         let ascent = laid.line.ascent * height / laid.line.height.max(1e-3);
         let size_of = |run: usize| runs.get(run).map_or(size, |r| r.size.unwrap_or(size) * if r.shifted { 2.0 / 3.0 } else { 1.0 });
         let face_of = |run: usize| runs.get(run).map_or(0, |r| r.face);
-        let widths: Vec<f32> = line.iter().map(|p| fonts.width(face_of(p.run), &p.text, size_of(p.run), letter_spacing)).collect();
+        let spacing_of = |run: usize| runs.get(run).and_then(|r| r.letter_spacing).unwrap_or(letter_spacing);
+        let widths: Vec<f32> = line.iter().map(|p| fonts.width(face_of(p.run), &p.text, size_of(p.run), spacing_of(p.run))).collect();
         let trailing = line.last().map_or(0.0, |p| {
             let trimmed = p.text.trim_end();
-            fonts.width(face_of(p.run), &p.text, size_of(p.run), letter_spacing) - fonts.width(face_of(p.run), trimmed, size_of(p.run), letter_spacing)
+            fonts.width(face_of(p.run), &p.text, size_of(p.run), spacing_of(p.run)) - fonts.width(face_of(p.run), trimmed, size_of(p.run), spacing_of(p.run))
         });
         let total: f32 = widths.iter().sum::<f32>() - trailing;
         let mut x = match align {
@@ -172,7 +173,7 @@ fn draw_lines(out: &mut String, fonts: &Fonts, laid: &Laid, runs: &[RunInput], c
                 None => 0.0,
             };
             let base = y + ascent + shift;
-            let (d, _) = fonts.glyph_path(face_of(p.run), &p.text, size_of(p.run), letter_spacing, x, base);
+            let (d, _) = fonts.glyph_path(face_of(p.run), &p.text, size_of(p.run), spacing_of(p.run), x, base);
             let c = colors.get(p.run).copied().unwrap_or(Rgba { r: 0, g: 0, b: 0, a: 1.0 });
             if !d.is_empty() {
                 let _ = write!(out, "<path d=\"{d}\" {}/>", color(c, opacity));
@@ -333,7 +334,7 @@ fn table(out: &mut String, fonts: &Fonts, p: &Placed, spec: &TableSpec, layout: 
             let runs: Vec<RunInput> = cell
                 .runs
                 .iter()
-                .map(|r| RunInput { text: r.text.clone(), face: fonts.face_for(&spec.family, r.weight, r.italic), size: None, shifted: r.baseline.is_some(), own_metrics: false, missing: false })
+                .map(|r| RunInput { text: r.text.clone(), face: fonts.face_for(&spec.family, r.weight, r.italic), size: None, shifted: r.baseline.is_some(), own_metrics: false, missing: false, letter_spacing: None })
                 .collect();
             let colors: Vec<Rgba> = cell.runs.iter().map(|r| r.color).collect();
             let baselines: Vec<Option<i32>> = cell.runs.iter().map(|r| r.baseline).collect();
@@ -497,6 +498,35 @@ fn tick_label(tick: f64, scale: &Scale, format: Option<&str>, percent: bool, loc
     format_with(tick, format, decimals_of(scale.step), false, locale)
 }
 
+/// Um setor de pizza (`inner` 0) ou de anel, de `a0` a `a1` (radianos, horário a partir do eixo x). A fatia inteira
+/// (uma série de valor único) vira o círculo ou o anel completo: um arco de 360° com começo e fim iguais não
+/// desenharia nada.
+fn slice_path(center: (f32, f32), r: f32, inner: f32, a0: f64, a1: f64) -> String {
+    let (cx, cy) = center;
+    let at = |radius: f32, a: f64| (cx + radius * a.cos() as f32, cy + radius * a.sin() as f32);
+    let full = a1 - a0 >= std::f64::consts::TAU - 1e-6;
+    if full {
+        // Dois semicírculos por raio; o anel sai pelo evenodd (o furo é o círculo de dentro).
+        let circle = |radius: f32| format!("M{:.2} {cy:.2} A{radius:.2} {radius:.2} 0 1 1 {:.2} {cy:.2} A{radius:.2} {radius:.2} 0 1 1 {:.2} {cy:.2} Z", cx - radius, cx + radius, cx - radius);
+        return if inner > 0.0 { format!("{} {}", circle(r), circle(inner)) } else { circle(r) };
+    }
+    let large = u8::from(a1 - a0 > std::f64::consts::PI);
+    let (o0, o1) = (at(r, a0), at(r, a1));
+    if inner <= 0.0 {
+        return format!("M{cx:.2} {cy:.2} L{:.2} {:.2} A{r:.2} {r:.2} 0 {large} 1 {:.2} {:.2} Z", o0.0, o0.1, o1.0, o1.1);
+    }
+    let (i0, i1) = (at(inner, a0), at(inner, a1));
+    format!("M{:.2} {:.2} A{r:.2} {r:.2} 0 {large} 1 {:.2} {:.2} L{:.2} {:.2} A{inner:.2} {inner:.2} 0 {large} 0 {:.2} {:.2} Z", o0.0, o0.1, o1.0, o1.1, i1.0, i1.1, i0.0, i0.1)
+}
+
+/// Espessura padrão da linha do gráfico (pt), a mesma do arquivo (25 400 EMU).
+const DEFAULT_LINE_PT: f32 = 2.0;
+
+/// O ponto `j` da série leva rótulo? `labelPoints` da série vence o `labels` do gráfico.
+fn shows_label(spec: &ChartSpec, s: &crate::objects::Series, j: usize) -> bool {
+    s.label_points.as_ref().map_or(spec.labels, |points| points.contains(&j))
+}
+
 fn chart(out: &mut String, fonts: &Fonts, p: &Placed, spec: &ChartSpec, opacity: f32, locale: Locale) {
     let f = p.frame;
     let top = if spec.title.is_some() { spec.size * 2.0 } else { 4.0 };
@@ -509,24 +539,18 @@ fn chart(out: &mut String, fonts: &Fonts, p: &Placed, spec: &ChartSpec, opacity:
         let r = plot.h.min(f.w) / 2.0;
         let mut angle = -std::f64::consts::FRAC_PI_2;
         let mut labels: Vec<ValueLabel> = Vec::new();
-        // O furo da rosca é transparente no arquivo (mostra o fundo do slide): aqui também, por máscara, e não
-        // um círculo branco por cima.
-        let mask = hole.map(|h| {
-            // Centro, raio e furo: duas roscas no mesmo slide (ou na mesma grade do overview) não dividem a máscara.
-            let id = format!("hole-{:.0}-{:.0}-{:.0}-{h}", cx * 100.0, cy * 100.0, r * 100.0);
-            let _ = write!(out, "<mask id=\"{id}\"><rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"#FFFFFF\"/><circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{:.2}\" fill=\"#000000\"/></mask><g mask=\"url(#{id})\">", cx - r - 1.0, cy - r - 1.0, r * 2.0 + 2.0, r * 2.0 + 2.0, r * h as f32 / 100.0);
-            id
-        });
+        // O furo da rosca é transparente no arquivo (mostra o fundo do slide): aqui também, com cada fatia
+        // desenhada como um setor de anel (sem máscara, que o PDF não precisa entender).
+        let inner = hole.map_or(0.0, |h| r * h as f32 / 100.0);
         for (i, v) in s.values.iter().enumerate() {
             // Fatia vazia não existe no arquivo (sem `<c:pt>`): nada a desenhar.
             let Some(v) = v else { continue };
             let sweep = if total > 0.0 { v.max(0.0) / total * std::f64::consts::TAU } else { 0.0 };
             let (a0, a1) = (angle, angle + sweep);
-            let pt = |a: f64| (cx + r * a.cos() as f32, cy + r * a.sin() as f32);
-            let (p0, p1) = (pt(a0), pt(a1));
-            let large = u8::from(sweep > std::f64::consts::PI);
             let c = spec.point_colors.get(i).copied().unwrap_or(s.color);
-            let _ = write!(out, "<path d=\"M{cx:.2} {cy:.2} L{:.2} {:.2} A{r:.2} {r:.2} 0 {large} 1 {:.2} {:.2} Z\" {} stroke=\"#FFFFFF\" stroke-width=\"1\"/>", p0.0, p0.1, p1.0, p1.1, color(c, opacity));
+            if sweep > 0.0 {
+                let _ = write!(out, "<path d=\"{}\" fill-rule=\"evenodd\" {} stroke=\"#FFFFFF\" stroke-width=\"1\"/>", slice_path((cx, cy), r, inner, a0, a1), color(c, opacity));
+            }
             angle = a1;
             if spec.labels && sweep > 0.0 {
                 // Por dentro: no meio do anel (rosca) ou a 2/3 do raio; por fora, logo depois da borda.
@@ -541,9 +565,6 @@ fn chart(out: &mut String, fonts: &Fonts, p: &Placed, spec: &ChartSpec, opacity:
                 let anchor = if inside { 0.5 } else { 0.5 - 0.5 * mid.cos() as f32 };
                 labels.push(ValueLabel { text: value_text(spec, *v, locale), x, y, anchor, color: if inside { spec.label_color_on(c) } else { spec.label_text_color() } });
             }
-        }
-        if mask.is_some() {
-            out.push_str("</g>");
         }
         for l in &labels {
             label(out, fonts, &spec.family, &l.text, spec.size, l.x, l.y, l.anchor, l.color);
@@ -643,10 +664,11 @@ fn chart(out: &mut String, fonts: &Fonts, p: &Placed, spec: &ChartSpec, opacity:
             }
             let (a, b) = (pos(from), pos(to));
             let rect = if horizontal { (plot.x + a.min(b), plot.y + offset, (b - a).abs(), thick) } else { (plot.x + offset, plot.bottom() - a.max(b), thick, (b - a).abs()) };
-            let _ = write!(out, "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" {}/>", rect.0, rect.1, rect.2, rect.3, color(s.color, opacity));
-            if spec.labels {
+            let fill = s.point_colors.get(j).copied().flatten().unwrap_or(s.color);
+            let _ = write!(out, "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" {}/>", rect.0, rect.1, rect.2, rect.3, color(fill, opacity));
+            if shows_label(spec, s, j) {
                 // O rótulo mostra o valor do dado (no 100 % também, como o showVal do arquivo).
-                labels.push(bar_value_label(spec, value_text(spec, *raw, locale), rect, horizontal, place, *raw >= 0.0, s.color));
+                labels.push(bar_value_label(spec, value_text(spec, *raw, locale), rect, horizontal, place, *raw >= 0.0, fill));
             }
         }
     }
@@ -685,24 +707,40 @@ fn chart(out: &mut String, fonts: &Fonts, p: &Placed, spec: &ChartSpec, opacity:
         }
         // Linha: o ponto vazio a quebra em trechos (`dispBlanksAs="gap"` no arquivo).
         let pts: Vec<Option<(f32, f32)>> = s.values.iter().enumerate().map(|(j, v)| v.map(|v| (x_at(j), y_at(v)))).collect();
+        let width = s.line_width.or(spec.line_width).unwrap_or(DEFAULT_LINE_PT);
         for run in pts.split(Option::is_none).filter(|run| !run.is_empty()) {
             let list: Vec<String> = run.iter().flatten().map(|(x, y)| format!("{x:.2},{y:.2}")).collect();
-            let _ = write!(out, "<polyline points=\"{}\" fill=\"none\" stroke=\"#{}\" stroke-width=\"2\" stroke-opacity=\"{opacity:.3}\"/>", list.join(" "), s.color.hex());
+            let _ = write!(out, "<polyline points=\"{}\" fill=\"none\" stroke=\"#{}\" stroke-width=\"{width:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\" stroke-opacity=\"{opacity:.3}\"/>", list.join(" "), s.color.hex());
         }
-        if spec.markers {
-            for (x, y) in pts.iter().flatten() {
-                let _ = write!(out, "<circle cx=\"{x:.2}\" cy=\"{y:.2}\" r=\"2.5\" {}/>", color(s.color, opacity));
+        // Ponto colorido (`pointColors`): um marcador maior da cor dele, com ou sem `markers`, como o `<c:dPt>`.
+        for (j, (x, y)) in pts.iter().enumerate().filter_map(|(j, p)| p.map(|p| (j, p))) {
+            match s.point_colors.get(j).copied().flatten() {
+                Some(c) => {
+                    // O `<c:size>` do arquivo é o diâmetro.
+                    let r = f32::from(crate::objects::point_marker_size(width)) / 2.0;
+                    let _ = write!(out, "<circle cx=\"{x:.2}\" cy=\"{y:.2}\" r=\"{r:.2}\" {}/>", color(c, opacity));
+                }
+                None if spec.markers => {
+                    let _ = write!(out, "<circle cx=\"{x:.2}\" cy=\"{y:.2}\" r=\"2.5\" {}/>", color(s.color, opacity));
+                }
+                None => {}
             }
         }
-        if spec.labels {
+        // Acima (ou abaixo) do ponto com folga para a metade da linha e do marcador: com linha grossa ou ponto em
+        // destaque, o rótulo encostava neles (o PowerPoint afasta o rótulo do marcador do mesmo jeito).
+        let clear = |j: usize| {
+            let marker = if s.point_colors.get(j).copied().flatten().is_some() { f32::from(crate::objects::point_marker_size(width)) / 2.0 } else if spec.markers { 2.5 } else { 0.0 };
+            3.0 + marker.max(width / 2.0)
+        };
+        let points = pts.iter().zip(&s.values).enumerate().filter(|(j, _)| shows_label(spec, s, *j)).filter_map(|(j, (p, v))| Some((j, (*p)?, (*v)?)));
+        labels.extend(points.map(|(j, (x, y), v)| {
             let dy = match spec.label_position {
                 Some(LabelPosition::Center) => small * 0.35,
-                Some(LabelPosition::Inside) => small + 3.0,
-                _ => -5.0,
+                Some(LabelPosition::Inside) => small * 0.75 + clear(j),
+                _ => -clear(j),
             };
-            let points = pts.iter().zip(&s.values).filter_map(|(p, v)| Some(((*p)?, (*v)?)));
-            labels.extend(points.map(|((x, y), v)| ValueLabel { text: value_text(spec, v, locale), x, y: y + dy, anchor: 0.5, color: spec.label_text_color() }));
-        }
+            ValueLabel { text: value_text(spec, v, locale), x, y: y + dy, anchor: 0.5, color: spec.label_text_color() }
+        }));
     }
     for l in &labels {
         label(out, fonts, &spec.family, &l.text, small, l.x, l.y, l.anchor, l.color);

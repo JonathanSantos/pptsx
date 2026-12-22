@@ -233,6 +233,15 @@ pub fn entries_of(v: &Value) -> Vec<(Rc<str>, Value)> {
 
 // ───────────── contexto do deck ─────────────
 
+/// `ctx.params`: os `--param k=v`, como texto.
+fn params_value(ctx: &DeckCtx) -> Value {
+    let mut o = Obj::new();
+    for (k, v) in &ctx.params {
+        o.insert(Rc::from(k.as_str()), str_val(v));
+    }
+    obj_val(o)
+}
+
 pub fn ctx_value(ctx: &DeckCtx) -> Value {
     let base = object_of(&[
         ("name", str_val(&ctx.name)),
@@ -240,6 +249,8 @@ pub fn ctx_value(ctx: &DeckCtx) -> Value {
         ("height", Value::Num(ctx.height)),
         ("aspect", Value::Num(ctx.aspect())),
         ("scale", Value::Num(ctx.scale())),
+        ("lang", str_val(&ctx.lang)),
+        ("params", params_value(ctx)),
     ]);
     let Value::Object(o) = &base else { unreachable!() };
     let mut full = (**o).clone();

@@ -21,44 +21,62 @@ const EXTENSIONS: &[&str] = &["tsx", "ts", "jsx", "js", "mjs", "json"];
 // ───────────── módulos embutidos ─────────────
 
 include!(concat!(env!("OUT_DIR"), "/ds_kit.rs"));
+include!(concat!(env!("OUT_DIR"), "/ds.rs"));
 
-/// O pacote que o binário serve de dentro dele. A cópia embutida **sempre vence** um
-/// `node_modules/@pptsx/ds-kit`: o kit do npm reexporta catálogo, scaffold e skill, que precisam de
-/// Node, e um DS tem de compilar igual com ou sem `npm install`.
+/// O kit de quem escreve um DS. A cópia embutida **sempre vence** um `node_modules/@pptsx/ds-kit`: o kit do npm
+/// reexporta catálogo, scaffold e skill, que precisam de Node, e um DS tem de compilar igual com ou sem `npm install`.
 pub const DS_KIT: &str = "@pptsx/ds-kit";
-const DS_KIT_ENTRY: &str = "index.js";
+/// O design system neutro do binário: um deck o importa em qualquer pasta, sem `init` nem arquivo ao lado.
+pub const DS: &str = "@pptsx/ds";
 /// Raiz virtual dos módulos embutidos: aparece nas mensagens de erro e nunca existe no disco.
 const EMBEDDED_ROOT: &str = "<pptsx-rs>";
 
-fn embedded_path(file: &str) -> PathBuf {
-    Path::new(EMBEDDED_ROOT).join(DS_KIT).join(file)
+/// Um pacote que o binário serve de dentro dele: o nome do import, o arquivo de entrada e as fontes.
+struct Embedded {
+    name: &'static str,
+    entry: &'static str,
+    files: &'static [(&'static str, &'static str)],
+}
+
+const EMBEDDED: [Embedded; 2] = [Embedded { name: DS_KIT, entry: "index.js", files: DS_KIT_FILES }, Embedded { name: DS, entry: "index.tsx", files: DS_FILES }];
+
+fn embedded_path(package: &Embedded, file: &str) -> PathBuf {
+    Path::new(EMBEDDED_ROOT).join(package.name).join(file)
 }
 
 pub(crate) fn is_embedded(path: &Path) -> bool {
     path.starts_with(EMBEDDED_ROOT)
 }
 
-/// Fonte de um módulo embutido, pelo caminho virtual.
+/// O pacote embutido de um caminho virtual e o arquivo dentro dele. A comparação é por componente do caminho:
+/// `@pptsx/ds` não é prefixo de `@pptsx/ds-kit`.
+fn embedded_file(path: &Path) -> Option<(&'static Embedded, &str)> {
+    EMBEDDED.iter().find_map(|package| Some((package, path.strip_prefix(Path::new(EMBEDDED_ROOT).join(package.name)).ok()?.to_str()?)))
+}
+
+/// Fonte de um módulo embutido, pelo caminho virtual. O `.d.ts` é só do editor: nunca é módulo.
 pub(crate) fn embedded_source(path: &Path) -> Option<&'static str> {
-    let file = path.strip_prefix(Path::new(EMBEDDED_ROOT).join(DS_KIT)).ok()?.to_str()?;
-    DS_KIT_FILES.iter().find(|(rel, _)| *rel == file).map(|(_, source)| *source)
+    let (package, file) = embedded_file(path)?;
+    package.files.iter().find(|(rel, _)| *rel == file && !rel.ends_with(".d.ts")).map(|(_, source)| *source)
 }
 
 /// Caminho virtual de um import que cai num módulo embutido: o próprio pacote, de qualquer módulo,
 /// ou um vizinho (`./tokens.js`) quando quem importa já é embutido.
 pub(crate) fn resolve_embedded(importer: &Path, spec: &str) -> Option<PathBuf> {
-    if spec == DS_KIT {
-        return Some(embedded_path(DS_KIT_ENTRY));
+    if let Some(package) = EMBEDDED.iter().find(|p| p.name == spec) {
+        return Some(embedded_path(package, package.entry));
     }
-    if !is_embedded(importer) {
-        return None;
-    }
-    let path = embedded_path(spec.strip_prefix("./")?);
+    let (package, _) = embedded_file(importer)?;
+    let path = embedded_path(package, spec.strip_prefix("./")?);
     embedded_source(&path).map(|_| path)
 }
 
 impl Interp {
     pub fn load_entry(&mut self, path: &Path) -> R<Rc<Obj>> {
+        // Um módulo embutido não existe no disco: o caminho virtual já é o canônico.
+        if is_embedded(path) {
+            return self.load_module(path);
+        }
         let abs = fs::canonicalize(path).map_err(|e| Throw::Error(JsError { msg: format!("{}: {e}", path.display()), at: None }))?;
         self.load_module(&abs)
     }
@@ -530,6 +548,24 @@ fn pptsx_module() -> Obj {
     for name in ["defineDeck", "defineDs", "defineConfig"] {
         m.insert(Rc::from(name), native(name, identity, Value::Undefined));
     }
+    // Dados ao lado do deck (caminho relativo a quem chama), sem `node:fs` nem parser escrito à mão.
+    m.insert(Rc::from("readCsv"), native("readCsv", super::node::read_csv, Value::Undefined));
+    m.insert(Rc::from("readJson"), native("readJson", super::node::read_json, Value::Undefined));
+    // O `toLocaleString` do motor ignora as opções: o formato é o código do Excel (o mesmo dos rótulos do gráfico)
+    // e o idioma troca os separadores (`formatNumber(1234.5, '#,##0.0', 'pt-BR')` → "1.234,5").
+    m.insert(
+        Rc::from("formatNumber"),
+        native(
+            "formatNumber",
+            |_, _, a| {
+                let value = a.first().map_or(f64::NAN, Value::to_num);
+                let text = |i: usize, default: &str| a.get(i).filter(|v| !v.is_nullish()).map_or_else(|| default.to_string(), Value::to_js_string);
+                let locale = crate::numfmt::Locale::of(&text(2, "pt-BR"));
+                Ok(str_val(&crate::numfmt::format_number(value, &text(1, "#,##0"), locale).unwrap_or_else(|| crate::js::value::num_to_string(value))))
+            },
+            Value::Undefined,
+        ),
+    );
     m.insert(
         Rc::from("defineComponent"),
         native(
@@ -692,8 +728,17 @@ mod tests {
     }
 
     #[test]
+    fn the_neutral_ds_resolves_from_any_folder_and_keeps_its_files_apart_from_the_kit() {
+        let entry = resolve_embedded(Path::new("/qualquer/pasta/deck.tsx"), DS).expect("embutido");
+        assert!(embedded_source(&entry).is_some_and(|s| s.contains("export const brand")));
+        assert!(resolve_embedded(&entry, "./tokens.ts").is_some());
+        assert!(resolve_embedded(&entry, "./tokens.js").is_none(), "tokens.js é do kit, não do DS");
+        assert!(resolve_embedded(&entry, DS_KIT).is_some());
+    }
+
+    #[test]
     fn relative_imports_stay_inside_the_embedded_package() {
-        let entry = embedded_path(DS_KIT_ENTRY);
+        let entry = resolve_embedded(Path::new("/projeto/deck.tsx"), DS_KIT).expect("embutido");
         assert!(resolve_embedded(&entry, "./tokens.js").is_some());
         assert!(resolve_embedded(&entry, "./catalog.js").is_none(), "catálogo não é embutido");
         assert!(resolve_embedded(Path::new("/projeto/deck.tsx"), "./tokens.js").is_none(), "só módulos embutidos importam vizinhos embutidos");
@@ -702,9 +747,11 @@ mod tests {
     #[test]
     fn every_relative_import_of_the_embedded_kit_exists() {
         let re = regex::Regex::new(r#"from '(\./[^']+)'"#).expect("regex fixa");
-        for (file, source) in DS_KIT_FILES.iter().filter(|(f, _)| f.ends_with(".js")) {
-            for cap in re.captures_iter(source) {
-                assert!(resolve_embedded(&embedded_path(file), &cap[1]).is_some(), "{file} importa {} que não está em assets/ds-kit", &cap[1]);
+        for package in &EMBEDDED {
+            for (file, source) in package.files.iter().filter(|(f, _)| !f.ends_with(".d.ts")) {
+                for cap in re.captures_iter(source) {
+                    assert!(resolve_embedded(&embedded_path(package, file), &cap[1]).is_some(), "{file} importa {} que não está nos assets de {}", &cap[1], package.name);
+                }
             }
         }
     }

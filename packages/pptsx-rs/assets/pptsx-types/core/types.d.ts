@@ -50,6 +50,13 @@ export interface DeckContext {
     readonly aspect: number;
     /** min(width/720, height/405) — relativo ao 16:9 de referência. */
     readonly scale: number;
+    /** pptsx-rs: o idioma do deck (`--lang`, `lang` da config, senão 'pt-BR'). Um layout, conteúdo por idioma. */
+    readonly lang: string;
+    /**
+     * pptsx-rs: `build deck.tsx --param regiao=Sul` → `ctx.params.regiao === 'Sul'` (sempre texto; ausente =
+     * undefined). `--each regiao=Sul,Norte` faz um build por valor, numa pasta por valor.
+     */
+    readonly params: Readonly<Record<string, string | undefined>>;
     /**
      * M9: resolve um valor responsivo em código (contagem de itens, textos alternativos).
      * Mesma regra de precedência das props: nome do tamanho > wide > tall > base.
@@ -144,6 +151,11 @@ export interface DeckProps {
      * com `position: absolute` (o autor posiciona com bottom/left/right). Repete nas partes paginadas.
      */
     readonly footer?: Children;
+    /**
+     * Tema do arquivo dito pelo próprio deck (vence o `theme` do `pptsx.config.ts`): é como um design
+     * system leva as cores da marca para o PowerPoint sem pedir uma config.
+     */
+    readonly theme?: Theme;
     readonly children?: Children;
 }
 export interface SlideProps extends ContainerProps {
@@ -151,6 +163,11 @@ export interface SlideProps extends ContainerProps {
     readonly notes?: string | TextChildren;
     /** M15: slide oculto (pulado na apresentação; continua no arquivo). Padrão false. */
     readonly hidden?: boolean;
+    /**
+     * pptsx-rs: o rodapé deste slide. `false` tira o `<Deck footer>` (a capa, o encerramento); um conteúdo troca
+     * o do Deck só aqui. Ausente: o do layout (`defineLayout(…, { footer })`), senão o do Deck.
+     */
+    readonly footer?: false | Children;
     readonly children?: Children;
 }
 /**
@@ -412,6 +429,18 @@ export interface ChartSeries {
     readonly axis?: 'primary' | 'secondary';
     /** M14: cor da série (vence `colors[i]`). */
     readonly color?: Color;
+    /** pptsx-rs (line/combo): espessura da linha em pt; vence o `lineWidth` do Chart. Padrão 2. */
+    readonly lineWidth?: number;
+    /**
+     * pptsx-rs (bar/line/combo): uma cor por ponto, alinhada com `values`; `null` fica com a cor da série. Na barra,
+     * pinta a barra; na linha, desenha um marcador da cor no ponto (com ou sem `markers`).
+     */
+    readonly pointColors?: readonly (Color | null)[];
+    /**
+     * pptsx-rs (bar/line/combo): rótulo de valor só nestes pontos (0 é o primeiro, -1 o último); vence o `labels`
+     * do Chart para esta série. Ex.: `labelPoints: [0, -1]` mostra só o começo e o fim.
+     */
+    readonly labelPoints?: readonly number[];
 }
 export interface ChartData {
     /** Obrigatório fora do scatter. */
@@ -453,6 +482,8 @@ export interface ChartLabels {
 export interface ChartProps extends FlexItemProps {
     readonly kind: ChartKind;
     readonly data: ChartData;
+    /** pptsx-rs (line/combo): espessura das linhas em pt (a série vence com o `lineWidth` dela). Padrão 2. */
+    readonly lineWidth?: number;
     /** Por série (bar/line) ou por categoria (pie/doughnut); padrão DEFAULTS.chart.palette (cíclica). */
     readonly colors?: readonly Color[];
     /** Padrão: `series.length > 1` (pie/doughnut: true). M14: objeto escolhe a posição (padrão 'bottom'). */
@@ -815,8 +846,16 @@ export type Component<P = any> = ((props: P) => Child) & {
 /** M15: marca de um componente de layout (`defineLayout`). */
 export declare const LAYOUT_DEFINITION: unique symbol;
 export interface LayoutOptions {
-    /** Placeholders que o layout oferece; os nós marcam com `placeholder="…"`. */
-    readonly placeholders: readonly PlaceholderName[];
+    /**
+     * Placeholders que o layout oferece; os nós marcam com `placeholder="…"`. pptsx-rs: com `?` no fim
+     * (`'title?'`), é opcional: pode faltar no 1º slide do layout sem `placeholder-unused`.
+     */
+    readonly placeholders: readonly (PlaceholderName | `${string}?`)[];
+    /**
+     * pptsx-rs: o rodapé dos slides deste layout. `false` tira o `<Deck footer>` (capa, encerramento); um conteúdo
+     * troca o do Deck. O `footer` do próprio Slide vence.
+     */
+    readonly footer?: false | Children;
     /** Fundo do layout no master (cor ou imagem); os slides sem fundo próprio herdam. */
     readonly background?: Color | {
         readonly image: string;
@@ -1233,6 +1272,8 @@ export type DiagnosticCode = 'text-overflow' | 'text-shrunk' | 'text-truncated' 
  | 'image-missing'
 /** pptsx-rs: caracteres sem glifo na fonte do trecho; o preview mostra um quadrado e o PowerPoint troca de fonte (info). */
  | 'glyph-missing'
+/** pptsx-rs: texto e fundo pintado atrás dele abaixo do WCAG AA (warning abaixo de 3:1; info entre 3:1 e 4,5:1). */
+ | 'contrast-low'
 /** M8: fonte pedida em embedFonts com fsType restrito; não foi embutida (warning, slide 0, path ''). */
  | 'font-not-embeddable'
 /** M9: slide do autor dividido em partes por um Box paginate (info, só na 1ª parte). */
@@ -1256,7 +1297,13 @@ export type DiagnosticCode = 'text-overflow' | 'text-shrunk' | 'text-truncated' 
 /** M12: `d` de um Path com comando fora do subconjunto (error; o Path não é desenhado). */
  | 'path-invalid'
 /** 1.0.5: `console.warn`/`console.error` de um módulo do deck ou do DS durante o build (warning, slide 0, path ''). */
- | 'module-warning';
+ | 'module-warning'
+/** pptsx-rs: o deck não avaliou (sintaxe, nome não definido, import); error, slide 0; data: file, line, column. */
+ | 'deck-error'
+/** pptsx-rs: prop com valor inválido ou estrutura errada, no `check --json` e no lint (error, slide 0, com o path). */
+ | 'structure'
+/** pptsx-rs: prop da 0.x removida na 1.0 (error, slide 0, com o path). */
+ | 'legacy-prop';
 export interface Diagnostic {
     readonly severity: Severity;
     readonly code: DiagnosticCode;

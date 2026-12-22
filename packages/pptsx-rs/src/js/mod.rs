@@ -38,11 +38,15 @@ pub fn fail<T>(msg: impl Into<String>) -> R<T> {
 }
 
 /// Contexto do tamanho do slide passado a `defineDeck(ctx => …)`.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct DeckCtx {
     pub name: String,
     pub width: f64,
     pub height: f64,
+    /// `--param k=v` (e o valor de `--each`): `ctx.params.k`, sempre texto.
+    pub params: Vec<(String, String)>,
+    /// O idioma do deck (`--lang`, `lang` da config, senão pt-BR): `ctx.lang`.
+    pub lang: String,
 }
 
 impl DeckCtx {
@@ -187,6 +191,9 @@ impl Interp {
                 None => return false,
             },
         };
+        if self.roots.iter().any(|r| canonical.starts_with(r)) {
+            return true;
+        }
         // Um módulo embutido não tem pasta no disco: não abre leitura nenhuma.
         self.modules.iter().filter(|m| !module::is_embedded(&m.path)).filter_map(|m| m.path.parent()).any(|dir| {
             // A pasta do pacote (o ancestral mais próximo com package.json: um DS lê guide/ ao lado
@@ -219,7 +226,17 @@ pub fn evaluate_module(path: &Path) -> Result<(Interp, Value), String> {
 /// Resolve um especificador de import (`./ds/src/index.ts`, `@marca/ds`) a partir de uma pasta,
 /// como o deck resolveria (relativo, ou pacote em node_modules subindo as pastas).
 pub fn resolve_import(from_dir: &Path, spec: &str) -> Option<std::path::PathBuf> {
-    module::resolve(from_dir, spec)
+    module::resolve_embedded(from_dir, spec).or_else(|| module::resolve(from_dir, spec))
+}
+
+/// O caminho é de um módulo que o binário serve de dentro dele (não existe no disco).
+pub fn is_embedded(path: &Path) -> bool {
+    module::is_embedded(path)
+}
+
+/// O texto de um arquivo de um pacote embutido (`starter.tsx` ao lado da entrada do `@pptsx/ds`).
+pub fn embedded_text(path: &Path) -> Option<&'static str> {
+    module::embedded_source(path)
 }
 
 /// Avalia um módulo e devolve o avaliador e todos os exports (`ds` nomeado ou `default`).
@@ -235,7 +252,7 @@ pub fn call_function(interp: &mut Interp, f: &Value, args: Vec<Value>) -> Result
     interp.call(f, args).map_err(|t| interp.describe(t))
 }
 
-pub use module::{DS_KIT_FILES, THEME_DEFAULTS};
+pub use module::{DS, DS_FILES, DS_KIT_FILES, THEME_DEFAULTS};
 
 /// Achata filhos (arrays, fragments) como o JSX faz; para o footer do Deck.
 pub fn normalize(values: Vec<Value>, out: &mut Vec<Value>) -> R<()> {
@@ -248,6 +265,8 @@ pub fn normalize(values: Vec<Value>, out: &mut Vec<Value>) -> R<()> {
 /// o que o `--watch` observa.
 pub fn evaluate_deck_with(path: &Path, ctxs: &[DeckCtx], deps: &mut Vec<std::path::PathBuf>) -> Result<(Interp, Vec<std::rc::Rc<Element>>), String> {
     let mut interp = Interp::new();
+    // A pasta da config (a mensagem de "fora do alcance" promete): o deck numa subpasta lê `../dados/`.
+    interp.roots.extend(crate::config::find(path).and_then(|c| c.parent().map(std::path::Path::to_path_buf)));
     let loaded = interp.load_entry(path);
     deps.extend(interp.modules.iter().map(|m| m.path.clone()));
     let exports = loaded.map_err(|t| interp.describe(t))?;

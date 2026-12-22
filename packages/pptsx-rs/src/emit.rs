@@ -362,8 +362,9 @@ impl Writer<'_> {
                     if let Some(b) = run.baseline {
                         let _ = write!(attrs, " baseline=\"{b}\"");
                     }
-                    if spec.letter_spacing != 0.0 {
-                        let _ = write!(attrs, " spc=\"{}\"", (spec.letter_spacing * 100.0).round() as i64);
+                    let spacing = run.letter_spacing.unwrap_or(spec.letter_spacing);
+                    if spacing != 0.0 {
+                        let _ = write!(attrs, " spc=\"{}\"", (spacing * 100.0).round() as i64);
                     }
                     let link = run.href.as_ref().map(|url| {
                         let rid = self.rel(RelKind::Hyperlink(url.clone()));

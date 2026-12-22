@@ -36,6 +36,8 @@ pub struct DsInfo {
     /// O arquivo de entrada do DS (canônico) e se ele veio de um caminho local (e não de um pacote).
     pub entry: PathBuf,
     pub by_path: bool,
+    /// O DS vem de dentro do binário (`@pptsx/ds`): o import funciona em qualquer pasta, sem config nem cópia.
+    pub embedded: bool,
     /// Pasta do DS relativa ao deck quando ele é um caminho `.ts`/`.tsx` fora da pasta (entra no `include`).
     pub ds_dir: Option<String>,
     /// `extends` do tsconfig quando o deck fica dentro do monorepo do pptsx.
@@ -207,7 +209,7 @@ pub fn load(spec: &str, deck_dir: &Path, cwd: &Path) -> Result<DsInfo, String> {
     let mut components = components_of(&manifest);
     mark_slides(&mut interp, &manifest, &exports, &mut components);
     let entry = std::fs::canonicalize(&file).unwrap_or(file);
-    let has_starter = entry.parent().is_some_and(|own| [Some(own), own.parent()].into_iter().flatten().any(|dir| dir.join(STARTER_FILE).is_file()));
+    let has_starter = starter_template(&entry).is_some();
     let extra_exports: Vec<String> = exports
         .keys()
         .map(|k| k.to_string())
@@ -241,6 +243,7 @@ pub fn load(spec: &str, deck_dir: &Path, cwd: &Path) -> Result<DsInfo, String> {
         }),
         has_starter,
         extra_exports,
+        embedded: crate::js::is_embedded(&entry),
         entry,
         by_path,
         ds_dir,
@@ -286,13 +289,24 @@ pub fn usage_of(component: &DsComponent) -> String {
 /// Nome do deck inicial que um DS pode trazer na própria raiz.
 pub const STARTER_FILE: &str = "starter.tsx";
 
+/// O texto do `starter.tsx` de um DS: do disco, ou de dentro do binário quando o DS é embutido.
+fn starter_template(entry: &Path) -> Option<String> {
+    let own = entry.parent()?;
+    let read = |dir: &Path| {
+        let file = dir.join(STARTER_FILE);
+        if crate::js::is_embedded(&file) { crate::js::embedded_text(&file).map(str::to_string) } else { std::fs::read_to_string(file).ok() }
+    };
+    [Some(own), own.parent()].into_iter().flatten().find_map(read)
+}
+
 /// O deck inicial do próprio DS: `starter.tsx` na pasta da entrada ou na de cima (a raiz do pacote), com
 /// `{{ds}}` trocado pelo especificador de import. Um DS com layouts de slide sabe começar um deck melhor do
 /// que um catálogo em `<Slide>` cru, e o agente parte de um exemplo que segue as regras do DS.
 fn starter_of(ds: &DsInfo) -> Option<String> {
-    let own = ds.entry.parent()?;
-    let template = [Some(own), own.parent()].into_iter().flatten().find_map(|dir| std::fs::read_to_string(dir.join(STARTER_FILE)).ok())?;
-    Some(template.replace("{{ds}}", &ds.import_from))
+    let template = starter_template(&ds.entry)?;
+    // `{{ds-dir}}`: a pasta da entrada do DS (para chegar a assets/ ao lado dela sem `{{ds}}/..`).
+    let dir = ds.import_from.rsplit_once('/').map_or(ds.import_from.as_str(), |(d, _)| d);
+    Some(template.replace("{{ds-dir}}", dir).replace("{{ds}}", &ds.import_from))
 }
 
 /// Deck inicial com o DS: o `starter.tsx` dele, se houver; senão um slide por componente com caso de catálogo.
@@ -437,8 +451,13 @@ fn component_section(ds: &DsInfo, c: &DsComponent, props_table: &impl Fn(&Value)
 /// quais componentes são slides inteiros e o índice dos componentes (o detalhe de cada um vem depois).
 pub fn getting_started(ds: &DsInfo) -> Vec<String> {
     let mut out = vec!["## Como começar".to_string(), String::new()];
+    if ds.embedded {
+        out.push(format!("- O `{0}` vem dentro do binário: `import … from '{0}'` funciona em qualquer pasta, sem config e sem instalar nada. `pptsx-rs init <pasta>` cria um `deck.tsx` que já o usa.", ds.name));
+    }
     let start = if ds.has_starter { "a partir do deck inicial do DS (`starter.tsx`), que segue as regras dele" } else { "com um slide por componente (o catálogo): troque pelo seu conteúdo" };
-    out.push(format!("- `pptsx-rs init <pasta> --ds <entrada do DS>` cria o `pptsx.config.ts` que registra o DS e o `deck.tsx` {start}."));
+    if !ds.embedded {
+        out.push(format!("- `pptsx-rs init <pasta> --ds <entrada do DS>` cria o `pptsx.config.ts` que registra o DS e o `deck.tsx` {start}."));
+    }
     if !ds.sizes.is_empty() {
         let sizes: Vec<String> = ds.sizes.iter().map(|s| format!("`{s}`")).collect();
         out.push(format!("- Tamanhos do DS: {}. Sem `--size`, `check` e `build` usam estes; entregue nesses formatos (`wide` e `16x9` têm a mesma proporção em escalas diferentes, e um DS desenhado num estoura no outro).", sizes.join(", ")));
@@ -452,7 +471,7 @@ pub fn getting_started(ds: &DsInfo) -> Vec<String> {
     }
     if !ds.extra_exports.is_empty() {
         let names: Vec<String> = ds.extra_exports.iter().map(|n| format!("`{n}`")).collect();
-        out.push(format!("- O módulo também exporta {}: importe do mesmo lugar (ex.: os tokens para cor e tamanho fora dos componentes; o lint cobra as cores fora deles).", names.join(", ")));
+        out.push(format!("- O módulo também exporta {}: importe do mesmo lugar (ex.: os tokens para cor e tamanho fora dos componentes{}).", names.join(", "), if ds.rules.is_empty() { "" } else { "; o lint cobra as cores fora deles" }));
     }
     out.push(String::new());
     if ds.components.is_empty() {
@@ -474,13 +493,8 @@ pub fn getting_started(ds: &DsInfo) -> Vec<String> {
 pub fn markdown(ds: &DsInfo, location: &DsLocation, props_table: impl Fn(&Value) -> String) -> String {
     let mut out = vec![format!("# {} {}", ds.name, ds.version), String::new()];
     let first: Vec<&str> = ds.components.iter().take(3).map(|c| c.name.as_str()).collect();
-    out.push(format!(
-        "Importe de `{}` (`import {{ {} }} from '{}';`) e registre o DS no `pptsx.config.ts` da pasta do deck ({}).",
-        location.import_from,
-        first.join(", "),
-        location.import_from,
-        location.config_hint
-    ));
+    let import = format!("Importe de `{0}` (`import {{ {1} }} from '{0}';`)", location.import_from, first.join(", "));
+    out.push(if ds.embedded { format!("{import}. Não precisa de `pptsx.config.ts`.") } else { format!("{import} e registre o DS no `pptsx.config.ts` da pasta do deck ({}).", location.config_hint) });
     out.push(String::new());
     out.extend(getting_started(ds));
     out.push("## Componentes".into());
@@ -525,6 +539,40 @@ mod tests {
         let deck_dir = base.join("a/b/../../out/novo");
         assert_eq!(relative_import(&deck_dir, &base.join("ds/src/index.ts")), "../../ds/src/index.ts");
         std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// As listas do `guard` do `@pptsx/ds` (o que cada componente aceita em tempo de execução) são as props
+    /// das interfaces: uma prop nova só no tipo seria recusada como desconhecida.
+    #[test]
+    fn the_builtin_ds_guards_the_same_props_its_types_declare() {
+        let cwd = std::env::temp_dir();
+        let ds = load(crate::js::DS, &cwd, &cwd).expect("o DS do binário carrega");
+        assert!(ds.embedded && ds.has_starter);
+        let re = regex::Regex::new(r"guard<\w+>\('(\w+)', \[([^\]]*)\], \[([^\]]*)\]").expect("regex fixa");
+        let names = |list: &str| -> Vec<String> { list.split(',').map(|n| n.trim().trim_matches('\'').to_string()).filter(|n| !n.is_empty()).collect() };
+        let mut guarded = 0;
+        for (_, source) in crate::js::DS_FILES {
+            for cap in re.captures_iter(source) {
+                let schema = schema_of_component(&ds, &cap[1]).unwrap_or_else(|| panic!("{} sem schema", &cap[1]));
+                let (mut required, mut all) = (names(&cap[2]), [names(&cap[2]), names(&cap[3])].concat());
+                let (mut typed_required, mut typed_all) = (required_names(schema), prop_names(schema));
+                for list in [&mut required, &mut all, &mut typed_required, &mut typed_all] {
+                    list.sort();
+                }
+                assert_eq!(required, typed_required, "obrigatórias de {}", &cap[1]);
+                assert_eq!(all, typed_all, "props de {}", &cap[1]);
+                guarded += 1;
+            }
+        }
+        assert_eq!(guarded, 11, "todo componente com props próprias passa pelo guard");
+    }
+
+    #[test]
+    fn the_builtin_ds_starter_imports_it_by_name() {
+        let cwd = std::env::temp_dir();
+        let ds = load(crate::js::DS, &cwd, &cwd).expect("o DS do binário carrega");
+        let deck = deck_content(&ds);
+        assert!(deck.contains("from '@pptsx/ds';") && !deck.contains("{{ds}}"), "{deck}");
     }
 
     #[test]

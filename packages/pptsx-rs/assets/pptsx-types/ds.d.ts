@@ -31,6 +31,10 @@ export interface DsManifest {
     /** pptsx-rs: `lineBreaks` e `embedFonts` padrão do deck que registra o DS; a config vence. */
     readonly lineBreaks?: 'forced' | 'auto';
     readonly embedFonts?: boolean;
+    /** pptsx-rs: o time edita no PowerPoint (`lineBreaks: 'auto'` + `embedFonts` onde nada foi dito). */
+    readonly editable?: boolean;
+    /** pptsx-rs: onde os decks são vistos (régua do `text-small` no lint); a config vence. */
+    readonly target?: 'projetor' | 'tela' | 'celular';
 }
 /** Identidade tipada (como `defineConfig`), com as checagens que valem para qualquer DS. */
 export declare const defineDs: (manifest: DsManifest) => DsManifest;

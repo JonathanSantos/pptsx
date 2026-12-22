@@ -46,6 +46,8 @@ pub struct StyledRun {
     /// M13-7: corpo/família do trecho quando diferem do Text.
     pub size: Option<f32>,
     pub family: Option<String>,
+    /// `letterSpacing` do Span quando difere do Text (pt): o "mil" pequeno ao lado do "380" sem o tracking aberto.
+    pub letter_spacing: Option<f32>,
 }
 
 #[derive(Clone, Debug)]
@@ -218,6 +220,8 @@ pub enum Basis {
 pub struct LayoutSpec {
     pub name: String,
     pub placeholders: Vec<String>,
+    /// Placeholders marcados com `?` (`'title?'`): podem faltar no 1º slide do layout sem `placeholder-unused`.
+    pub optional: Vec<String>,
     pub background: Option<LayoutBackground>,
 }
 
@@ -488,11 +492,28 @@ mod shape;
 mod style;
 
 // Só o resolve tem API pública (resolve_deck, number_slide…); o resto é interno ao modelo.
+pub use data::CHART_KINDS;
 pub use resolve::*;
 use connector::*;
 use data::*;
 use shape::*;
 use style::*;
+
+/// O rodapé de um slide: o `footer` do Slide vence (`false` tira; um elemento troca), depois o do layout
+/// (`defineLayout(nome, { footer })`, para a capa e o encerramento sem rodapé), por fim o do `<Deck footer>`.
+/// Resolve, validação, lint e Containers usam esta mesma regra, para os paths baterem.
+pub fn footer_of(deck: &crate::js::Element, slide: &crate::js::Element) -> Option<Value> {
+    let set = |v: &Value| (!matches!(v, Value::Undefined | Value::Null | Value::Bool(false))).then(|| v.clone());
+    if let Some(own) = slide.props.get("footer") {
+        return set(own);
+    }
+    if let Some(Value::Object(layout)) = slide.props.get(crate::js::value::LAYOUT_KEY)
+        && let Some(v) = layout.get("footer")
+    {
+        return set(v);
+    }
+    deck.props.get("footer").and_then(set)
+}
 
 #[cfg(test)]
 mod tests {

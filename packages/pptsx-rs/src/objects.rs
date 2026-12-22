@@ -106,7 +106,7 @@ fn input<'a>(spec: &TableSpec, runs: &'a [RunInput], nowrap: bool) -> TextInput<
 fn runs_of(spec: &TableSpec, cell: &Cell, fonts: &Fonts) -> Vec<RunInput> {
     cell.runs
         .iter()
-        .map(|r| RunInput { text: r.text.clone(), face: fonts.face_for(&spec.family, r.weight, r.italic), size: None, shifted: r.baseline.is_some(), own_metrics: false, missing: false })
+        .map(|r| RunInput { text: r.text.clone(), face: fonts.face_for(&spec.family, r.weight, r.italic), size: None, shifted: r.baseline.is_some(), own_metrics: false, missing: false, letter_spacing: None })
         .collect()
 }
 
@@ -424,6 +424,12 @@ pub struct Series {
     /// combo: desenhada como linha (senão barra).
     pub line: bool,
     pub secondary: bool,
+    /// Espessura da linha em pt (linha e combo); None = a do gráfico, senão 2 pt.
+    pub line_width: Option<f32>,
+    /// Cor por ponto (barra: a barra; linha: um marcador no ponto); None = a da série.
+    pub point_colors: Vec<Option<Rgba>>,
+    /// Rótulo só nestes pontos (índices já resolvidos); None = todos ou nenhum, pelo `labels` do gráfico.
+    pub label_points: Option<Vec<usize>>,
 }
 
 /// ChartAxis do contrato (M14): tudo opcional.
@@ -441,6 +447,8 @@ pub struct Axis {
 #[derive(Clone, Debug)]
 pub struct ChartSpec {
     pub kind: ChartKind,
+    /// `lineWidth` do Chart: espessura padrão das linhas, em pt.
+    pub line_width: Option<f32>,
     pub categories: Vec<String>,
     pub series: Vec<Series>,
     /// Cores por categoria (pizza/rosca).
@@ -702,12 +710,62 @@ fn label_pos(spec: &ChartSpec, group: LabelGroup) -> Option<&'static str> {
 
 /// Miolo de um `<c:dLbls>`/`<c:dLbl>`: formato, sem caixa, texto na cor dada, posição e o que mostrar.
 fn label_body(spec: &ChartSpec, group: LabelGroup, color: Rgba) -> String {
+    label_body_showing(spec, group, color, true)
+}
+
+/// O mesmo, com o valor ligado ou não: a série com rótulo só em alguns pontos esconde o resto (`showVal` 0) e
+/// liga os escolhidos num `<c:dLbl>` cada.
+fn label_body_showing(spec: &ChartSpec, group: LabelGroup, color: Rgba, show: bool) -> String {
     let fmt = spec.label_format.as_ref().map(|f| format!("<c:numFmt formatCode=\"{}\" sourceLinked=\"0\"/>", esc(f))).unwrap_or_default();
     let pos = label_pos(spec, group).map(|p| format!("<c:dLblPos val=\"{p}\"/>")).unwrap_or_default();
     format!(
-        "{fmt}<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>{}{pos}<c:showLegendKey val=\"0\"/><c:showVal val=\"1\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/>",
-        text_props_in(spec, spec.size, false, color)
+        "{fmt}<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>{}{pos}<c:showLegendKey val=\"0\"/><c:showVal val=\"{}\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/>",
+        text_props_in(spec, spec.size, false, color),
+        u8::from(show)
     )
+}
+
+/// Rótulos só nos pontos escolhidos da série (`labelPoints`): um `<c:dLbl>` por ponto e o resto escondido. A cor
+/// do texto segue a do gráfico, ou contrasta com a barra quando o rótulo fica dentro dela.
+fn chosen_labels(spec: &ChartSpec, group: LabelGroup, s: &Series, points: &[usize]) -> String {
+    let inside = matches!(group, LabelGroup::Bar { stacked } if spec.bar_label(stacked) != BarLabel::OutsideEnd);
+    let color_at = |k: usize| if inside { spec.label_color_on(s.point_colors.get(k).copied().flatten().unwrap_or(s.color)) } else { spec.label_text_color() };
+    let chosen: String = points.iter().map(|&k| format!("<c:dLbl><c:idx val=\"{k}\"/>{}</c:dLbl>", label_body(spec, group, color_at(k)))).collect();
+    format!("<c:dLbls>{chosen}{}</c:dLbls>", label_body_showing(spec, group, spec.label_text_color(), false))
+}
+
+/// Espessura da linha da série em EMU: a dela, a do gráfico, ou 2 pt (o padrão de sempre).
+fn line_emu(spec: &ChartSpec, s: &Series) -> i64 {
+    s.line_width.or(spec.line_width).map_or(DEFAULT_LINE_EMU, |w| (f64::from(w) * EMU_PER_PT).round() as i64)
+}
+
+const DEFAULT_LINE_EMU: i64 = 25_400;
+const EMU_PER_PT: f64 = 12_700.0;
+/// Marcador do ponto colorido numa linha (pt): 2,5× a espessura da linha, de 7 (um pouco maior que o dos
+/// `markers`) a 72 (o máximo do `<c:size>`), para o destaque se ver sobre a linha.
+pub fn point_marker_size(line_pt: f32) -> u8 {
+    (line_pt * 2.5).round().clamp(7.0, 72.0) as u8
+}
+
+/// Pontos coloridos de uma série de linha: um marcador da cor no ponto (a linha segue a cor da série).
+fn line_points(spec: &ChartSpec, s: &Series) -> String {
+    let size = point_marker_size(line_emu(spec, s) as f32 / EMU_PER_PT as f32);
+    s.point_colors
+        .iter()
+        .enumerate()
+        .filter_map(|(k, c)| c.map(|c| (k, c)))
+        .map(|(k, c)| format!("<c:dPt><c:idx val=\"{k}\"/><c:marker><c:symbol val=\"circle\"/><c:size val=\"{size}\"/><c:spPr>{}<a:ln><a:noFill/></a:ln></c:spPr></c:marker><c:bubble3D val=\"0\"/></c:dPt>", solid(c)))
+        .collect()
+}
+
+/// Pontos coloridos de uma série de barras: a barra do ponto na cor dele.
+fn bar_points(s: &Series) -> String {
+    s.point_colors
+        .iter()
+        .enumerate()
+        .filter_map(|(k, c)| c.map(|c| (k, c)))
+        .map(|(k, c)| format!("<c:dPt><c:idx val=\"{k}\"/><c:invertIfNegative val=\"0\"/><c:bubble3D val=\"0\"/><c:spPr>{}</c:spPr></c:dPt>", solid(c)))
+        .collect()
 }
 
 /// Rótulos do grupo (valem para as séries sem `<c:dLbls>` próprio).
@@ -820,18 +878,27 @@ fn marker(spec: &ChartSpec, color: Rgba) -> String {
 
 fn bar_series(spec: &ChartSpec, i: usize, stacked: bool) -> String {
     let (tx, cat, val) = series_refs(spec, i);
-    let color = spec.series[i].color;
-    let labels = series_labels(spec, LabelGroup::Bar { stacked }, color);
-    format!("<c:ser><c:idx val=\"{i}\"/><c:order val=\"{i}\"/>{tx}<c:spPr>{}</c:spPr><c:invertIfNegative val=\"0\"/>{labels}{cat}{val}</c:ser>", solid(color))
+    let s = &spec.series[i];
+    let group = LabelGroup::Bar { stacked };
+    let labels = match &s.label_points {
+        Some(points) => chosen_labels(spec, group, s, points),
+        None => series_labels(spec, group, s.color),
+    };
+    // CT_BarSer: spPr, invertIfNegative, dPt*, dLbls, cat, val.
+    format!("<c:ser><c:idx val=\"{i}\"/><c:order val=\"{i}\"/>{tx}<c:spPr>{}</c:spPr><c:invertIfNegative val=\"0\"/>{}{labels}{cat}{val}</c:ser>", solid(s.color), bar_points(s))
 }
 
 fn line_series(spec: &ChartSpec, i: usize) -> String {
     let s = &spec.series[i];
     let (tx, cat, val) = series_refs(spec, i);
+    let labels = s.label_points.as_ref().map(|points| chosen_labels(spec, LabelGroup::Line, s, points)).unwrap_or_default();
+    // CT_LineSer: spPr, marker, dPt*, dLbls, cat, val, smooth.
     format!(
-        "<c:ser><c:idx val=\"{i}\"/><c:order val=\"{i}\"/>{tx}<c:spPr><a:ln w=\"25400\" cap=\"rnd\">{}<a:round/></a:ln></c:spPr>{}{cat}{val}<c:smooth val=\"{}\"/></c:ser>",
+        "<c:ser><c:idx val=\"{i}\"/><c:order val=\"{i}\"/>{tx}<c:spPr><a:ln w=\"{}\" cap=\"rnd\">{}<a:round/></a:ln></c:spPr>{}{}{labels}{cat}{val}<c:smooth val=\"{}\"/></c:ser>",
+        line_emu(spec, s),
         solid(s.color),
         marker(spec, s.color),
+        line_points(spec, s),
         u8::from(spec.smooth)
     )
 }
@@ -970,10 +1037,11 @@ mod label_tests {
     fn spec(kind: ChartKind) -> ChartSpec {
         ChartSpec {
             kind,
+            line_width: None,
             categories: vec!["A".into()],
             series: vec![
-                Series { name: "escura".into(), values: vec![Some(1.0)], points: Vec::new(), color: c("#2A2F9E"), line: false, secondary: false },
-                Series { name: "clara".into(), values: vec![Some(2.0)], points: Vec::new(), color: c("#E6E0EC"), line: false, secondary: false },
+                Series { name: "escura".into(), values: vec![Some(1.0)], points: Vec::new(), color: c("#2A2F9E"), line: false, secondary: false, line_width: None, point_colors: Vec::new(), label_points: None },
+                Series { name: "clara".into(), values: vec![Some(2.0)], points: Vec::new(), color: c("#E6E0EC"), line: false, secondary: false, line_width: None, point_colors: Vec::new(), label_points: None },
             ],
             point_colors: vec![c("#2A2F9E"), c("#E6E0EC")],
             legend: None,

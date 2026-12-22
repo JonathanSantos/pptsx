@@ -102,13 +102,16 @@ const WHERE_TO_FIND: &str = "## Onde achar
 |---|---|
 | props de uma primitiva | `references/props.md` (por primitiva) e `essentials.md` §3 \"Por primitiva\" |
 | tabela (cronograma, parcelas, comparação) | `guide.md` §3 \"Tabelas\"; receitas §6.9 (resultados) e §6.19 (longa, em vários slides) |
-| gráfico | `guide.md` §3 \"Gráficos\"; receita §6.8 |
+| gráfico | `guide.md` §3 \"Gráficos\"; receitas §6.8 e §6.21 (linha grossa, um ponto em destaque, rótulos escolhidos) |
 | linha do tempo, fluxo, ícones | `guide.md` §3 \"Diagramas\"; receitas §6.11 a §6.13 |
 | lista longa em vários slides | `essentials.md` §3 \"Paginação\" |
 | outro valor no 4:3 | `essentials.md` §2 \"Breakpoints\" |
-| fonte própria | `guide.md` §4 \"Fontes\" |
-| ler dados (CSV, JSON) | `guide.md` §6.20 e §9 (limites do JS do deck) |
-| criar um design system | `guide.md` §5, \"Receita: um DS de marca do zero\" |
+| fonte própria; fonte embutida para quem edita | `guide.md` §4 \"Fontes\" e §7 (`editable: true`) |
+| ler do fundo da sala (projetor), celular; contraste | `guide.md` §4 \"Fontes\" (escala por tamanho e `target: 'projetor'` no `pptsx.config.ts`, que liga o `text-small` no `lint`) e §8 (`contrast-low`) |
+| ler dados (CSV, JSON); um deck por região ou idioma | `guide.md` §6.20 (`readCsv`, `ctx.params`, `--each`, `ctx.lang`) e §9 (limites do JS do deck) |
+| PDF; ver um slide só | `guide.md` §7 (`build --pdf`, `--only`) |
+| cronograma, régua, número grande, fios alinhados | `guide.md` receitas §6.22 a §6.26 |
+| criar um design system | `guide.md` §5, \"Receita: um DS de marca do zero\"; `limits --ds` mede quanto texto cabe |
 | entender um diagnóstico | `essentials.md` §8 \"Códigos\" |
 ";
 
@@ -116,6 +119,7 @@ fn ds_section(ds: &SkillDs) -> String {
     let name = &ds.info.name;
     let location = ds.location();
     let where_it_is = match &ds.bundled_entry {
+        None if ds.info.embedded => format!("Ele vem dentro do binário: `import {{ … }} from '{location}'` funciona em qualquer pasta, sem `pptsx.config.ts` e sem instalar nada. `{BIN} init <pasta>` cria um deck que já o usa. As cores de uma marca entram por `brand({{ accent, mode, org }})` (no `references/ds.md`)."),
         Some(_) => format!("Ele vem dentro desta skill, em `{SKILL_ROOT}/{DS_BUNDLE_DIR}/` (entrada: `{location}`): no deck, importe-o pelo caminho relativo da pasta do deck até lá. `{BIN} init <pasta> --ds {location}` cria um deck que já o importa e o `pptsx.config.ts` que o registra (regras no lint, tema no arquivo)."),
         None => format!("Ele é o pacote `{location}`: precisa estar no `node_modules` da pasta do deck. `references/pptsx.config.ts` é a config que o registra (regras no lint, tema no arquivo): copie para a pasta do deck. `{BIN} init <pasta> --ds {location}` cria um deck que já o importa e registra."),
     };
@@ -131,9 +135,11 @@ fn ds_section(ds: &SkillDs) -> String {
         facts.push(format!("Slides inteiros, direto no `<Deck>`: {}.", slides.join(", ")));
     }
     if ds.info.has_starter {
-        facts.push("O `init --ds` parte do deck inicial do DS (`starter.tsx`): edite o conteúdo dele.".into());
+        let init = if ds.info.embedded { "init" } else { "init --ds" };
+        facts.push(format!("O `{init}` parte do deck inicial do DS: edite o conteúdo dele."));
     }
-    facts.push("O que o DS não tem (cronograma, tabela de parcelas…): monte com as primitivas e os `tokens` que o DS exporta, seguindo as receitas do guia (§6); cor fora dos tokens o lint cobra. Limites de texto de cada componente estão no `references/ds.md`.".into());
+    let off_tokens = if ds.info.rules.is_empty() { "" } else { "; cor fora dos tokens o lint cobra" };
+    facts.push(format!("O que o DS não tem (cronograma, tabela de parcelas…): monte com as primitivas e os `tokens` que o DS exporta, seguindo as receitas do guia (§6){off_tokens}. Limites de texto de cada componente estão no `references/ds.md`."));
     let facts = if facts.is_empty() { String::new() } else { format!("\n\n- {}", facts.join("\n- ")) };
     format!("## Design system: {name}\n\nEsta skill usa o DS **{name}**. {where_it_is} Prefira os componentes dele às primitivas. Antes do primeiro slide, leia o topo de `references/ds.md` (como começar e o índice dos componentes); depois, cada componente tem a assinatura, um exemplo, as props (com tipo, padrão e descrição) e as regras.{facts}\n\n")
 }
@@ -143,13 +149,19 @@ fn skill_md(version: &str, identity: &Identity, ds: Option<&SkillDs>, extra_refe
     let mut ds_refs = String::new();
     if let Some(ds) = ds {
         ds_refs.push_str("- `references/ds.md`: os componentes, as props e as regras do design system.\n");
-        if ds.bundled_entry.is_none() {
+        if ds.bundled_entry.is_none() && !ds.info.embedded {
             ds_refs.push_str("- `references/pptsx.config.ts`: a config que registra o design system.\n");
         }
     }
     for name in extra_references {
         ds_refs.push_str(&format!("- `references/{name}`: do design system.\n"));
     }
+    // O modelo é de primitivas: sem esta frase, o agente lê o modelo e o `essentials.md` e só descobre no
+    // `ds.md` que um deck comum parte dos componentes.
+    let model_note = match ds {
+        Some(ds) => format!("Este modelo usa só primitivas, para mostrar como o layout funciona. **Num deck comum, parta dos componentes do {}** (seção \"Design system\" abaixo e `references/ds.md`, com um deck completo de exemplo) e use primitivas só para o que ele não tem.\n\n", ds.info.name),
+        None => String::new(),
+    };
     let front = frontmatter(identity);
     let name = &identity.name;
     let title = if name == NAME { format!("pptsx {version}: apresentações em TSX") } else { format!("{name}: apresentações em TSX (pptsx {version})") };
@@ -163,7 +175,7 @@ O motor é o binário desta skill, sem Node nem instalação: `{BIN}` (Windows: 
 
 ## Fluxo (meta: entregar em até 2 builds)
 
-1. **Pasta do deck:** `{BIN} init <pasta>` cria `deck.tsx` de exemplo, `tsconfig.json` e `pptsx.config.ts`. Ou escreva só o `deck.tsx` como no modelo abaixo (a config só é precisa para fontes próprias, tema ou um design system).
+1. **Pasta do deck:** `{BIN} init <pasta>` cria `deck.tsx` de exemplo, `tsconfig.json` e `pptsx.config.ts` (e `package.json`, `.gitignore`, `assets/` e os tipos do editor em `.pptsx/`: nada disso pede `npm install`). Ou escreva só o `deck.tsx` como no modelo abaixo (a config só é precisa para fontes próprias, tema ou um design system).
 2. **Escreva os slides** seguindo as regras abaixo. Antes do primeiro deck, leia `references/essentials.md` (≈ 430 linhas: primitivas, `Container`, texto, paginação, diagnósticos e armadilhas). O resto está em `references/guide.md` (o índice no topo dá a linha de cada seção; §6 receitas) e `references/props.md` (todas as props, com o tipo).
 3. **Itere com** `{BIN} check <pasta>/deck.tsx --size 16x9,4x3 --json` (só diagnósticos, sem gravar) até zerar os `error`. Passe em `--size` os formatos que vai entregar: sem ele vale o `sizes` da config ou do design system, senão só o 16x9.
 4. **Compile:** `{BIN} build <pasta>/deck.tsx --size 16x9,4x3` (`--size 16x9` se pedirem um formato só). Sai em `dist/`, relativo à pasta de onde você roda (`--out` muda), com o nome do arquivo do deck: `deck.16x9.pptx` por tamanho, `deck.16x9.overview.png` (todos os slides numa grade; selo vermelho onde há error, amarelo onde há warning), `deck.16x9/slide-NN.png` e `deck.diagnostics.json`.
@@ -172,7 +184,7 @@ O motor é o binário desta skill, sem Node nem instalação: `{BIN}` (Windows: 
 
 ## Modelo
 
-{MODEL_DECK}
+{model_note}{MODEL_DECK}
 
 ## Regras que evitam o segundo build
 
@@ -189,9 +201,10 @@ O motor é o binário desta skill, sem Node nem instalação: `{BIN}` (Windows: 
 - Legibilidade: corpo ≥ 18 pt e título ≥ 28 pt para projetor e tela (fonte e rodapé podem ser menores); para celular, uma mensagem por slide com um número grande. Texto que encolheu para caber sai como `text-shrunk` (info): confira o corpo final.
 - Degradê é nativo: `backgroundImage="linear-gradient(135deg, #2A2F9E, #0B1020)"` em Slide, Box e Shape. O que o PPTX não tem (`overflow: hidden`, `filter`…) vira o aviso `css-not-emitted`: troque por algo que exista. Não invente props; na dúvida, `references/props.md`.
 - Design system: é um módulo TS (uma pasta ou um pacote) que exporta `ds`. Importe os componentes dele, registre no `pptsx.config.ts` (`defineConfig({{ ds: [ds] }})`) e prefira-os às primitivas; `{BIN} lint deck.tsx` aplica as regras dele. `{BIN} init <pasta> --ds <caminho|pacote>` cria o deck já com os componentes. O `@pptsx/ds-kit` (o kit de quem escreve um DS) vem dentro do binário: não precisa de `npm install`. Um DS pode declarar `fonts`, `sizes`, `lineBreaks` e `embedFonts` (o deck que o registra herda). Para **criar** um DS: guia §5, "Receita: um DS de marca do zero" (tokens, tema, fontes, logo, layouts, deck inicial e a skill do time). Se ele é desenhado em `wide`, entregue `--size wide,4x3`: o `16x9` tem a mesma proporção com 720 pt de largura em vez de 960, e o DS estoura nele.
-- Dados: `readFileSync('./dados/vendas.csv', 'utf8')` (de `node:fs`) lê arquivos da pasta do deck, com caminho relativo ao arquivo do deck; o deck vira uma função pura sobre eles. O JS do deck não tem rede, `process`, classes, `async` nem lookahead em regex (guia §9).
-- PDF não sai do pptsx: entregue o `.pptx` (PowerPoint e Keynote exportam PDF com texto) ou, se a pessoa aceitar um PDF só de imagem, junte os PNGs (`--preview-width 2000`).
-- Se o time vai editar no PowerPoint: `lineBreaks: 'auto'` na config (sem uma quebra manual por linha medida) e, com fonte própria, `embedFonts: true` (só o PowerPoint usa).
+- Dados: `readCsv('./dados/vendas.csv', {{ numbers: true }})` (vírgula decimal do Excel e célula vazia = `null`) e `readJson(…)` (de `pptsx`) leem arquivos ao lado do deck; `formatNumber(n, '#,##0.0', ctx.lang)` formata com os separadores do idioma. Um deck por região: `ctx.params.regiao` com `--param regiao=Sul` ou `--each regiao=Sul,Norte` (uma pasta e um nome de arquivo por valor; repita `--each lang=pt-BR,en-US` para as combinações com idioma). O JS do deck não tem rede, `process`, classes, `async` nem lookahead em regex (guia §9).
+- PDF: `{BIN} build deck.tsx --pdf` grava `deck.<tamanho>.pdf` ao lado do `.pptx` (vetorial; o texto sai em contorno, não selecionável). Para olhar um slide só: `--only 3 --preview-width 2400`.
+- Se o time vai editar no PowerPoint: `editable: true` na config (liga `lineBreaks: 'auto'` e `embedFonts`); o `lint` avisa quando a fonte da marca não vai no arquivo.
+- Contraste: o `check` avisa `contrast-low` quando o texto e o fundo atrás dele ficam abaixo do WCAG AA (warning abaixo de 3:1). Com `target: 'projetor'` na config, o `lint` confere o corpo mínimo (`text-small`).
 - Tipos: o `init` grava os `.d.ts` do pptsx em `.pptsx/types/` e aponta o `tsconfig.json` para lá; o editor entende `pptsx` e `@pptsx/ds-kit` sem `npm install`. Se o editor não achar `pptsx`, `{BIN} types <pasta>`.
 - Lendo diagnósticos: `data.component` diz o componente do autor e as props dele (`<Risks items=[4 itens] status="warn" />`) quando o nó estourado fica dentro de um componente; é ali que se mexe, não no path interno. O `lint` não mostra `off-theme-color` de cores do design system (só com `--verbose`): o que aparece é seu.
 - `module-warning` (slide 0) é um `console.warn` do deck ou do DS, como um ícone com nome desconhecido: corrija o que ele diz.
@@ -507,18 +520,20 @@ fn check_name(name: &str) -> Result<(), String> {
 }
 
 /// A raiz do DS (o que é copiado para `ds/` e onde fica `skill/`): a pasta passada em `--ds`; para
-/// um arquivo, a pasta dele ou a de cima quando ela tem `package.json` (`ds/src/index.ts` → `ds/`).
-/// Não sobe mais que isso: o `package.json` seguinte costuma ser o do projeto inteiro.
+/// um arquivo, a pasta dele ou a de cima quando ela é a de um DS: tem `package.json`, o `starter.tsx` ou a
+/// `skill/` (`ds/src/index.tsx` → `ds/`, com as fontes e o símbolo ao lado de `src/`). Não sobe mais que isso:
+/// o `package.json` seguinte costuma ser o do projeto inteiro. Sem isso, `--ds ds/src/index.tsx` levava só o
+/// `index.tsx`, sem fontes nem starter, e calado.
 fn ds_root(entry: &Path, spec_dir: Option<&Path>) -> PathBuf {
     if let Some(dir) = spec_dir {
         return dir.to_path_buf();
     }
     let own = entry.parent().unwrap_or(Path::new(".")).to_path_buf();
-    let has_package = |dir: &Path| dir.join("package.json").is_file();
-    if has_package(&own) {
+    let is_ds = |dir: &Path| dir.join("package.json").is_file() || dir.join(crate::dsinfo::STARTER_FILE).is_file() || dir.join(DS_SKILL_DIR).join("SKILL.md").is_file();
+    if is_ds(&own) {
         return own;
     }
-    own.parent().filter(|up| has_package(up)).map_or(own.clone(), Path::to_path_buf)
+    own.parent().filter(|up| is_ds(up)).map_or(own.clone(), Path::to_path_buf)
 }
 
 fn relative_slashed(root: &Path, file: &Path) -> Option<String> {
@@ -586,7 +601,8 @@ fn ds_references(skill_dir: &Path) -> Vec<(String, String)> {
 
 // ───────────── comando ─────────────
 
-const USAGE: &str = "uso: pptsx-rs skill [--out <pasta>] [--name <nome>] [--description <texto>] [--ds <caminho|pacote>] [--bin <binário> | --no-bin]";
+const USAGE: &str = "uso: pptsx-rs skill [--out <pasta>] [--name <nome>] [--description <texto>] [--ds <caminho|pacote> | --no-ds] [--bin <binário> | --no-bin]
+                 [--bins <pasta com os binários de outros sistemas>] [--force] [--verify]";
 
 struct Args {
     out: Option<PathBuf>,
@@ -595,21 +611,39 @@ struct Args {
     ds: Option<String>,
     name: Option<String>,
     description: Option<String>,
+    /// Recria a pasta da skill do zero (só se ela já for uma skill).
+    force: bool,
+    /// Depois de gerar: `init` + `build` com o binário da própria skill numa pasta temporária.
+    verify: bool,
+    /// Binários de outros sistemas (as pastas da release extraídas), um por target.
+    bins: Option<PathBuf>,
 }
 
 fn parse(argv: &[String]) -> Result<Args, String> {
-    let mut args = Args { out: None, bin: None, no_bin: false, ds: None, name: None, description: None };
+    let mut args = Args { out: None, bin: None, no_bin: false, ds: None, name: None, description: None, force: false, verify: false, bins: None };
+    let mut no_ds = false;
     let mut it = argv.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
+            "--force" => args.force = true,
+            "--verify" => args.verify = true,
+            "--bins" => args.bins = Some(PathBuf::from(it.next().ok_or("--bins precisa de uma pasta")?)),
             "--out" => args.out = Some(PathBuf::from(it.next().ok_or("--out precisa de uma pasta")?)),
             "--bin" => args.bin = Some(PathBuf::from(it.next().ok_or("--bin precisa de um arquivo")?)),
             "--no-bin" => args.no_bin = true,
             "--ds" => args.ds = Some(it.next().ok_or("--ds precisa de um pacote ou caminho")?.to_string()),
+            "--no-ds" => no_ds = true,
             "--name" => args.name = Some(it.next().ok_or("--name precisa de um nome")?.to_string()),
             "--description" => args.description = Some(it.next().ok_or("--description precisa de um texto")?.to_string()),
             other => return Err(format!("opção desconhecida: {other}\n{USAGE}")),
         }
+    }
+    if no_ds && args.ds.is_some() {
+        return Err(format!("--ds e --no-ds não vão juntos\n{USAGE}"));
+    }
+    // Sem `--ds`, a skill ensina o design system do binário: o agente parte de componentes, não de primitivas.
+    if !no_ds && args.ds.is_none() {
+        args.ds = Some(crate::js::DS.to_string());
     }
     Ok(args)
 }
@@ -666,6 +700,10 @@ fn generate(args: &Args, cwd: &Path) -> Result<(PathBuf, String, Vec<String>), S
     let description = args.description.clone().or_else(|| own_md.as_ref().and_then(|m| m.description.clone())).unwrap_or_else(|| DEFAULT_DESCRIPTION.to_string());
     let identity = Identity { name: name.clone(), description };
     let out = args.out.clone().unwrap_or_else(|| PathBuf::from(&name));
+    let existed = out.read_dir().is_ok_and(|mut d| d.next().is_some());
+    if existed && args.force {
+        clear_skill(&out, cwd, root.as_deref())?;
+    }
     std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
 
     let mut written: Vec<String> = Vec::new();
@@ -686,7 +724,8 @@ fn generate(args: &Args, cwd: &Path) -> Result<(PathBuf, String, Vec<String>), S
     let ds_location = ds.as_ref().map(SkillDs::location).unwrap_or_default();
     let skill_text = match &own_md {
         Some(md) => {
-            let vars = [("bin", BIN), ("ds", ds_location.as_str()), ("name", name.as_str()), ("version", version), ("ds_name", info.as_ref().map_or("", |i| i.name.as_str())), ("ds_version", info.as_ref().map_or("", |i| i.version.as_str()))];
+            let ds_dir = dir_of(&ds_location);
+            let vars = [("bin", BIN), ("ds", ds_location.as_str()), ("ds-dir", ds_dir.as_str()), ("name", name.as_str()), ("version", version), ("ds_name", info.as_ref().map_or("", |i| i.name.as_str())), ("ds_version", info.as_ref().map_or("", |i| i.version.as_str()))];
             // O SKILL.md do DS manda no texto, mas os fatos do DS (tamanhos, fontes, slides inteiros) e o
             // "Onde achar" vêm sempre: sem eles, o agente que usa a skill não sabe onde está a tabela.
             let body = fill(&md.body, &vars);
@@ -714,7 +753,7 @@ fn generate(args: &Args, cwd: &Path) -> Result<(PathBuf, String, Vec<String>), S
             None => crate::dsinfo::DsLocation { import_from: ds.info.import_from.clone(), config_hint: "o arquivo pronto está em `references/pptsx.config.ts`".into() },
         };
         files.push(("references/ds.md".to_string(), crate::dsinfo::markdown(ds.info, &location, ds_props_table)));
-        if ds.bundled_entry.is_none() {
+        if ds.bundled_entry.is_none() && !ds.info.embedded {
             files.push(("references/pptsx.config.ts".to_string(), crate::dsinfo::config_content(ds.info)));
         }
     }
@@ -735,7 +774,119 @@ fn generate(args: &Args, cwd: &Path) -> Result<(PathBuf, String, Vec<String>), S
         };
         written.push(copy_bin(&out, &source)?);
     }
+    if let Some(dir) = &args.bins {
+        let found = platform_bins(dir);
+        if found.is_empty() {
+            return Err(format!("--bins {}: nenhum binário pptsx-rs de um target conhecido ({}); use as pastas da release extraídas (pptsx-rs-<target>/pptsx/bin/…) ou uma pasta por target", dir.display(), TARGETS.join(", ")));
+        }
+        for (target, source) in &found {
+            written.push(copy_platform_bin(&out, target, source)?);
+        }
+        write(&out, "bin/pptsx", &launcher_sh())?;
+        write(&out, "bin/pptsx.cmd", LAUNCHER_CMD)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(out.join("bin/pptsx"), std::fs::Permissions::from_mode(0o755));
+        }
+        let targets: Vec<&str> = found.iter().map(|(t, _)| *t).collect();
+        let skill_md = std::fs::read_to_string(out.join("SKILL.md")).unwrap_or_default();
+        write(&out, "SKILL.md", &format!("{}\n\n{}", skill_md.trim_end(), platforms_section(&targets)))?;
+        written.push("bin/pptsx, bin/pptsx.cmd (escolhem o binário do sistema)".into());
+    }
+    if existed && !args.force {
+        written.push("(a pasta já existia: arquivos que esta versão não gera mais ficaram lá; --force recria do zero)".into());
+    }
     Ok((out, name, written))
+}
+
+/// A pasta de um caminho com barras (`<skill>/ds/src/index.tsx` → `<skill>/ds/src`); sem barra, o próprio.
+fn dir_of(location: &str) -> String {
+    location.rsplit_once('/').map_or_else(|| location.to_string(), |(dir, _)| dir.to_string())
+}
+
+/// `--force` apaga a pasta antes de gerar, mas só uma pasta de skill (com SKILL.md), e nunca uma que contenha a
+/// pasta atual ou o próprio DS.
+fn clear_skill(out: &Path, cwd: &Path, ds_root: Option<&Path>) -> Result<(), String> {
+    let target = canonical(out);
+    if !target.join("SKILL.md").is_file() {
+        return Err(format!("--force só recria uma pasta de skill (com SKILL.md); {} não é uma. Use outra --out ou apague à mão", out.display()));
+    }
+    if canonical(cwd).starts_with(&target) || ds_root.is_some_and(|r| canonical(r).starts_with(&target)) {
+        return Err(format!("--force: {} contém a pasta atual ou o DS; use outra --out", out.display()));
+    }
+    std::fs::remove_dir_all(&target).map_err(|e| format!("{}: {e}", target.display()))
+}
+
+/// Os targets da release (`.github/workflows/release.yml`).
+const TARGETS: [&str; 5] = ["aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu", "x86_64-pc-windows-msvc"];
+
+/// Os binários por target dentro de `dir`: uma pasta cujo nome contém o target (`pptsx-rs-<target>/` da release
+/// extraída, ou `<target>/`) com um `pptsx-rs`/`pptsx-rs.exe` até três níveis abaixo.
+fn platform_bins(dir: &Path) -> Vec<(&'static str, PathBuf)> {
+    fn find(dir: &Path, depth: usize) -> Option<PathBuf> {
+        let entries: Vec<PathBuf> = std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).collect();
+        entries.iter().find(|p| p.is_file() && p.file_name().is_some_and(|n| n == "pptsx-rs" || n == "pptsx-rs.exe")).cloned().or_else(|| {
+            (depth > 0).then(|| entries.iter().filter(|p| p.is_dir()).find_map(|p| find(p, depth - 1))).flatten()
+        })
+    }
+    let mut out: Vec<(&'static str, PathBuf)> = Vec::new();
+    let Ok(entries) = std::fs::read_dir(dir) else { return out };
+    let mut dirs: Vec<PathBuf> = entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    dirs.sort();
+    for d in dirs {
+        let name = d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let Some(target) = TARGETS.iter().find(|t| name.contains(**t)) else { continue };
+        if out.iter().any(|(t, _)| t == target) {
+            continue;
+        }
+        if let Some(bin) = find(&d, 3) {
+            out.push((target, bin));
+        }
+    }
+    out
+}
+
+fn copy_platform_bin(root: &Path, target: &str, source: &Path) -> Result<String, String> {
+    let name = if target.contains("windows") { "pptsx-rs.exe" } else { "pptsx-rs" };
+    let rel = format!("bin/{target}/{name}");
+    let dest = root.join(&rel);
+    std::fs::create_dir_all(dest.parent().unwrap_or(root)).map_err(|e| e.to_string())?;
+    std::fs::copy(source, &dest).map_err(|e| format!("{} → {}: {e}", source.display(), dest.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dest, std::fs::Permissions::from_mode(0o755));
+    }
+    Ok(rel)
+}
+
+/// Lançador POSIX: o binário do target deste sistema, senão o `bin/pptsx-rs` de quem gerou a skill.
+fn launcher_sh() -> String {
+    "#!/bin/sh
+# Escolhe o pptsx-rs deste sistema (macOS e Linux; no Windows, bin\\pptsx.cmd). Gerado por `pptsx-rs skill --bins`.
+dir=$(cd \"$(dirname \"$0\")\" && pwd)
+case \"$(uname -s)-$(uname -m)\" in
+  Darwin-arm64) t=aarch64-apple-darwin ;;
+  Darwin-x86_64) t=x86_64-apple-darwin ;;
+  Linux-x86_64) t=x86_64-unknown-linux-gnu ;;
+  Linux-aarch64 | Linux-arm64) t=aarch64-unknown-linux-gnu ;;
+  *) t= ;;
+esac
+if [ -n \"$t\" ] && [ -x \"$dir/$t/pptsx-rs\" ]; then exec \"$dir/$t/pptsx-rs\" \"$@\"; fi
+exec \"$dir/pptsx-rs\" \"$@\"
+"
+    .to_string()
+}
+
+const LAUNCHER_CMD: &str = "@echo off\r\nrem O pptsx-rs do Windows (gerado por `pptsx-rs skill --bins`).\r\n\"%~dp0x86_64-pc-windows-msvc\\pptsx-rs.exe\" %*\r\n";
+
+/// Seção do SKILL.md quando a skill leva binários de outros sistemas.
+fn platforms_section(targets: &[&str]) -> String {
+    format!(
+        "## Binários por sistema\n\nEsta skill traz o pptsx-rs para: {}. Chame `{SKILL_ROOT}/bin/pptsx` (macOS e Linux) ou `{SKILL_ROOT}\\bin\\pptsx.cmd` (Windows) no lugar de `bin/pptsx-rs`: eles escolhem o binário do sistema. Os binários vieram de outra pasta; confira que são da mesma versão (`bin/pptsx --version`).",
+        targets.iter().map(|t| format!("`{t}`")).collect::<Vec<_>>().join(", ")
+    )
 }
 
 pub fn run(argv: &[String]) -> ExitCode {
@@ -759,7 +910,59 @@ pub fn run(argv: &[String]) -> ExitCode {
         println!("  {w}");
     }
     println!("\nMova a pasta para .github/skills/{name} (Copilot) ou .claude/skills/{name} (Claude Code); mcp/ tem a entrada do servidor MCP.");
+    if args.verify {
+        return match verify(&out, args.ds.as_deref(), &cwd) {
+            Ok(summary) => {
+                println!("\n\x1b[32m✓\x1b[0m --verify: {summary}");
+                ExitCode::SUCCESS
+            }
+            Err(e) => {
+                eprintln!("\n\x1b[31merro\x1b[0m --verify: {e}");
+                ExitCode::from(1)
+            }
+        };
+    }
     ExitCode::SUCCESS
+}
+
+/// `--verify`: o que quem recebe a skill faria, com o binário dela, numa pasta temporária: `init` (com o DS de
+/// dentro da skill) e `build`. Passa quando os dois saem 0 e o build não tem error.
+fn verify(out: &Path, ds_spec: Option<&str>, cwd: &Path) -> Result<String, String> {
+    // Caminho absoluto: os comandos rodam dentro da pasta temporária.
+    let bin = ["bin/pptsx-rs", "bin/pptsx-rs.exe"].iter().map(|b| canonical(out).join(b)).find(|b| b.is_file()).ok_or("a skill não tem bin/pptsx-rs (gerada com --no-bin?)")?;
+    let tmp = std::env::temp_dir().join(format!("pptsx-skill-verify-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
+    let result = verify_in(&bin, out, ds_spec, cwd, &tmp);
+    let _ = std::fs::remove_dir_all(&tmp);
+    result
+}
+
+fn verify_in(bin: &Path, out: &Path, ds_spec: Option<&str>, cwd: &Path, tmp: &Path) -> Result<String, String> {
+    let run = |args: &[String]| -> Result<String, String> {
+        let o = std::process::Command::new(bin).args(args).current_dir(tmp).output().map_err(|e| format!("{}: {e}", bin.display()))?;
+        let text = format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr));
+        if o.status.success() { Ok(text) } else { Err(format!("`pptsx-rs {}` saiu {}:\n{}", args.join(" "), o.status.code().unwrap_or(-1), text.trim())) }
+    };
+    let mut init = vec!["init".to_string(), "deck".to_string()];
+    // O DS que a skill leva (ds/…), senão o pacote: o mesmo que o agente usaria.
+    let bundled = std::fs::read_dir(out.join(DS_BUNDLE_DIR)).is_ok();
+    if let Some(spec) = ds_spec {
+        let ds = if bundled {
+            let info = crate::dsinfo::load(spec, cwd, cwd)?;
+            let root = canonical(&ds_root(&info.entry, Some(&cwd.join(spec)).filter(|p| p.is_dir()).map(PathBuf::as_path)));
+            let rel = relative_slashed(&root, &info.entry).ok_or("a entrada do DS fica fora da raiz dele")?;
+            canonical(out).join(DS_BUNDLE_DIR).join(rel).display().to_string()
+        } else {
+            spec.to_string()
+        };
+        init.extend(["--ds".to_string(), ds]);
+    }
+    run(&init)?;
+    let build = run(&["build".into(), "deck/deck.tsx".into(), "--out".into(), "dist".into(), "--preview".into(), "none".into()])?;
+    let files = std::fs::read_dir(tmp.join("dist")).map(|d| d.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "pptx")).count()).unwrap_or(0);
+    let summary = build.lines().find(|l| l.starts_with("Diagnósticos") || l.starts_with("Nenhum diagnóstico")).unwrap_or("").trim().to_string();
+    Ok(format!("init e build com {} numa pasta limpa: {files} .pptx; {summary}", bin.display()))
 }
 
 #[cfg(test)]
@@ -850,6 +1053,11 @@ mod tests {
         std::fs::write(base.join("ds/package.json"), "{}").expect("package do DS");
         assert_eq!(ds_root(&base.join("ds/src/index.ts"), None), base.join("ds"));
         assert_eq!(ds_root(&base.join("ds/src/index.ts"), Some(&base.join("ds"))), base.join("ds"));
+        // Sem package.json, o starter.tsx (ou a skill/) ao lado de src/ também marca a raiz do DS.
+        std::fs::create_dir_all(base.join("marca/src")).expect("pastas");
+        assert_eq!(ds_root(&base.join("marca/src/index.tsx"), None), base.join("marca/src"));
+        std::fs::write(base.join("marca/starter.tsx"), "").expect("starter");
+        assert_eq!(ds_root(&base.join("marca/src/index.tsx"), None), base.join("marca"));
         let _ = std::fs::remove_dir_all(&base);
     }
 

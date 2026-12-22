@@ -32,6 +32,11 @@ const CORE_TYPES_MODULE: &str = "'pptsx/core/types.ts'";
 /// A pasta do escopo `@pptsx` dentro do `typeRoots`, relativa à pasta do projeto.
 pub const DS_KIT_SCOPE_DIR: &str = ".pptsx/types/@pptsx";
 const DS_KIT_PACKAGE: &str = "{ \"name\": \"@pptsx/ds-kit\", \"types\": \"./index.d.ts\" }\n";
+/// O `@pptsx/ds` vai para o editor como o próprio fonte (`.ts`/`.tsx`): os tipos das props são os do
+/// módulo que o binário executa, sem uma segunda cópia em `.d.ts` para sair de sincronia.
+const DS_PACKAGE: &str = "{ \"name\": \"@pptsx/ds\", \"types\": \"./index.tsx\" }\n";
+/// O deck inicial tem `{{ds}}` no import: não é fonte do pacote.
+const DS_NOT_TYPES: &str = crate::dsinfo::STARTER_FILE;
 const SCOPE_PACKAGE: &str = "{ \"typings\": null }\n";
 
 fn indent(text: &str) -> String {
@@ -80,7 +85,13 @@ fn write_ds_kit(dir: &Path) -> Result<usize, String> {
     // O TypeScript trata cada pasta do typeRoots como um pacote de tipos e reclama (TS2688) de uma
     // sem entrada: `typings: null` diz que a pasta do escopo não é um pacote.
     write_file(&scope.join("package.json"), SCOPE_PACKAGE)?;
-    Ok(ds_kit_types().count())
+    let ds = scope.join("ds");
+    let sources = || crate::js::DS_FILES.iter().filter(|(rel, _)| *rel != DS_NOT_TYPES);
+    for (rel, content) in sources() {
+        write_file(&ds.join(rel), content)?;
+    }
+    write_file(&ds.join("package.json"), DS_PACKAGE)?;
+    Ok(ds_kit_types().count() + sources().count())
 }
 
 /// Grava os `.d.ts` do pptsx em `<dir>/.pptsx/types/pptsx/` e os do kit em
@@ -123,6 +134,9 @@ mod tests {
         let kit = dir.join(DS_KIT_SCOPE_DIR).join("ds-kit");
         assert!(kit.join("index.d.ts").is_file());
         assert!(kit.join("package.json").is_file());
+        let ds = dir.join(DS_KIT_SCOPE_DIR).join("ds");
+        assert!(ds.join("index.tsx").is_file() && ds.join("tokens.ts").is_file());
+        assert!(!ds.join(DS_NOT_TYPES).exists(), "o deck inicial não é fonte do pacote");
         assert!(std::fs::read_to_string(dir.join(DS_KIT_SCOPE_DIR).join("package.json")).is_ok_and(|s| s.contains("\"typings\": null")));
         let _ = std::fs::remove_dir_all(&dir);
     }

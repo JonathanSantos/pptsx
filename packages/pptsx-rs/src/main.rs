@@ -6,6 +6,7 @@
 
 mod config;
 mod containers;
+mod contrast;
 mod css;
 mod diag;
 mod dsinfo;
@@ -17,12 +18,15 @@ mod grid;
 mod init;
 mod js;
 mod layout;
+mod legibility;
+mod limits;
 mod lint;
 mod mcp;
 mod model;
 mod numfmt;
 mod objects;
 mod package;
+mod pdf;
 mod preview;
 mod report;
 mod serve;
@@ -44,22 +48,31 @@ const USAGE: &str = "pptsx-rs — TSX → PPTX num binário só
 
 uso:
   pptsx-rs build <deck.tsx> [--size 16x9,4x3] [--out dist/] [--lang pt-BR] [--line-breaks forced|auto]
-                 [--preview native|none] [--preview-width 1280] [--embed-fonts] [--watch] [--serve [--port 4173]]
+                 [--preview native|none] [--preview-width 1280] [--only 3,5-7] [--pdf] [--embed-fonts]
+                 [--param chave=valor]... [--each chave=a,b,c]... [--name <nome>] [--watch] [--serve [--port 4173]]
+                 --only: PNG só desses slides (o .pptx e os diagnósticos saem inteiros);
+                 --param: ctx.params.chave no deck; --each: um build por valor (repetível: as combinações;
+                 lang=pt-BR,en-US troca ctx.lang), em <out>/<valores>/<deck>-<valores>.*; --name: o nome dos arquivos;
+                 --pdf: <deck>.<tamanho>.pdf vetorial ao lado do .pptx (texto em contorno, não selecionável)
   pptsx-rs check <deck.tsx> [--size 16x9] [--debug] [--json]   avalia, faz o layout e mostra diagnósticos
                                                    (--debug: frames em pt de cada nó)
   pptsx-rs tree  <deck.tsx> [--size 16x9]     mostra a árvore avaliada do deck
   pptsx-rs lint  <deck.tsx> [--size 16x9,4x3] [--json] [--verbose]
                  regras da engine e as dos DS registrados no pptsx.config.ts; os achados que são
                  do DS (não do deck) só saem com --verbose ou no --json (\"origin\": \"ds\")
-  pptsx-rs init  [pasta] [--ds <pacote|caminho>] [--force] [--json]
+  pptsx-rs init  [pasta] [--ds <pacote|caminho> | --no-ds] [--force] [--json]
                                                    cria deck.tsx, tsconfig.json, pptsx.config.ts e os tipos do
-                                                   pptsx para o editor (.pptsx/types); com --ds, o deck usa o DS
+                                                   pptsx para o editor (.pptsx/types). O deck usa o @pptsx/ds (o
+                                                   design system do binário); --ds usa outro, --no-ds só primitivas
   pptsx-rs types [pasta]                          (re)grava os tipos do pptsx e do @pptsx/ds-kit e o `typeRoots` do tsconfig
   pptsx-rs skill [--out <pasta>] [--name <nome>] [--description <texto>] [--ds <caminho|pacote>]
                  [--bin <binário> | --no-bin]
                                                    a skill para agentes (SKILL.md, references/, mcp/) com este
                                                    binário em bin/; com --ds <caminho>, o DS vai junto em ds/ e a
                                                    pasta skill/ dele (SKILL.md, references/*.md) entra na skill
+  pptsx-rs limits --ds <caminho|pacote> [--size 16x9,4x3] [--json]
+                                                   quantos caracteres cabem em cada prop de texto dos componentes
+                                                   do DS (com caso de catálogo), sem reduzir e reduzindo
   pptsx-rs mcp [--ds <caminho|pacote>]...         servidor MCP por stdio (build, diagnose,
                                                    preview, lint, guide, schema)
 
@@ -68,6 +81,7 @@ compila sem node_modules.
 
 tamanhos: 16x9, 16x10, 4x3, wide ou <L>x<A>in (ex.: 10x7.5in)";
 
+#[derive(Clone)]
 struct Args {
     command: String,
     deck: PathBuf,
@@ -99,10 +113,54 @@ struct Args {
     port: u16,
     /// Interno (o `--serve` usa): grava state.json, diagnostics.json e os SVGs dos slides nesta pasta.
     state_out: Option<PathBuf>,
+    /// build --only: os PNGs só destes slides (números de saída, base 1); o .pptx e os diagnósticos, inteiros.
+    only: Option<Vec<usize>>,
+    /// --param chave=valor (repetível): `ctx.params`.
+    params: Vec<(String, String)>,
+    /// --each chave=a,b,c (repetível): um build por combinação, em `<out>/<valores>/`; `lang` troca o idioma.
+    each: Vec<(String, Vec<String>)>,
+    /// --name: o nome dos arquivos de saída (padrão: o do arquivo do deck).
+    name: Option<String>,
+    /// build --pdf: `<deck>.<tamanho>.pdf` do SVG da prévia (uma página por slide visível).
+    pdf: bool,
+}
+
+/// `--only 3`, `--only 2,5`, `--only 2-4,7`: números de slide (base 1), sem repetir, em ordem.
+fn parse_only(v: &str) -> Result<Vec<usize>, String> {
+    let bad = || format!("--only inválido: \"{v}\" (use números de slide: 3, 2,5 ou 2-4)");
+    let mut out: Vec<usize> = Vec::new();
+    for part in v.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let (a, b) = part.split_once('-').map_or((part, part), |(a, b)| (a.trim(), b.trim()));
+        let (a, b): (usize, usize) = (a.parse().map_err(|_| bad())?, b.parse().map_err(|_| bad())?);
+        if a == 0 || b < a {
+            return Err(bad());
+        }
+        out.extend(a..=b);
+    }
+    out.sort_unstable();
+    out.dedup();
+    if out.is_empty() { Err(bad()) } else { Ok(out) }
+}
+
+/// `chave=valor` de `--param`/`--each`: chave de identificador JS.
+fn parse_pair(flag: &str, v: &str) -> Result<(String, String), String> {
+    let (k, val) = v.split_once('=').ok_or_else(|| format!("{flag} precisa de chave=valor (ex.: {flag} regiao=Sul)"))?;
+    let k = k.trim();
+    if k.is_empty() || !k.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return Err(format!("{flag}: chave \"{k}\" inválida (letras, números e _)"));
+    }
+    Ok((k.to_string(), val.to_string()))
+}
+
+/// Nome de pasta para um valor de `--each`: letras e números ficam, o resto vira "-" (nunca sobe de pasta).
+fn folder_of(value: &str) -> String {
+    let slug: String = value.chars().map(|c| if c.is_alphanumeric() || c == '_' || c == '-' { c } else { '-' }).collect();
+    let slug = slug.trim_matches('-').to_string();
+    if slug.is_empty() { "valor".into() } else { slug }
 }
 
 fn parse_size(token: &str) -> Result<js::DeckCtx, String> {
-    let preset = |name: &str, w: f64, h: f64| js::DeckCtx { name: name.into(), width: w, height: h };
+    let preset = |name: &str, w: f64, h: f64| js::DeckCtx { name: name.into(), width: w, height: h, ..js::DeckCtx::default() };
     match token {
         "16x9" => return Ok(preset("16x9", 720.0, 405.0)),
         "16x10" => return Ok(preset("16x10", 720.0, 450.0)),
@@ -112,7 +170,7 @@ fn parse_size(token: &str) -> Result<js::DeckCtx, String> {
     }
     let custom = token.strip_suffix("in").and_then(|t| t.split_once('x')).and_then(|(w, h)| Some((w.parse::<f64>().ok()?, h.parse::<f64>().ok()?)));
     match custom {
-        Some((w, h)) if w > 0.0 && h > 0.0 => Ok(js::DeckCtx { name: format!("custom-{w}x{h}"), width: w * 72.0, height: h * 72.0 }),
+        Some((w, h)) if w > 0.0 && h > 0.0 => Ok(js::DeckCtx { name: format!("custom-{w}x{h}"), width: w * 72.0, height: h * 72.0, ..js::DeckCtx::default() }),
         _ => Err(format!("tamanho \"{token}\" desconhecido. Válidos: 16x9, 16x10, 4x3, wide; custom: \"<L>x<A>in\" (ex.: \"10x7.5in\")")),
     }
 }
@@ -141,8 +199,30 @@ fn parse_args() -> Result<Args, String> {
     let mut port: u16 = 4173;
     let mut state_out = None;
     let mut preview_width = preview::PREVIEW_WIDTH;
+    let mut only = None;
+    let mut params: Vec<(String, String)> = Vec::new();
+    let mut each: Vec<(String, Vec<String>)> = Vec::new();
+    let mut name = None;
+    let mut pdf = false;
     while let Some(a) = raw.next() {
         match a.as_str() {
+            "--pdf" => pdf = true,
+            "--only" => only = Some(parse_only(&raw.next().ok_or("--only precisa de números de slide (ex.: 3 ou 2,5)")?)?),
+            "--param" => {
+                let pair = parse_pair("--param", &raw.next().ok_or("--param precisa de chave=valor")?)?;
+                params.retain(|(k, _)| *k != pair.0);
+                params.push(pair);
+            }
+            "--each" => {
+                let (k, list) = parse_pair("--each", &raw.next().ok_or("--each precisa de chave=a,b,c")?)?;
+                let values: Vec<String> = list.split(',').map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).collect();
+                if values.is_empty() {
+                    return Err(format!("--each {k}= sem valores (ex.: --each {k}=Sul,Norte)"));
+                }
+                each.retain(|(other, _)| *other != k);
+                each.push((k, values));
+            }
+            "--name" => name = Some(folder_of(&raw.next().ok_or("--name precisa de um nome")?)),
             "--size" => {
                 let v = raw.next().ok_or("--size precisa de um valor")?;
                 sizes = Some(v.split(',').map(str::trim).filter(|s| !s.is_empty()).map(parse_size).collect::<Result<_, _>>()?);
@@ -185,7 +265,7 @@ fn parse_args() -> Result<Args, String> {
         }
     }
     let deck = deck.ok_or_else(|| format!("faltou o arquivo do deck\n\n{USAGE}"))?;
-    Ok(Args { command, deck, sizes, out, lang, debug, preview, preview_width, watch, json, verbose, deck_only, line_breaks, deps_out, serve, port, state_out, embed_fonts })
+    Ok(Args { command, deck, sizes, out, lang, debug, preview, preview_width, watch, json, verbose, deck_only, line_breaks, deps_out, serve, port, state_out, embed_fonts, only, params, each, name, pdf })
 }
 
 fn dump(v: &js::Value, depth: usize) {
@@ -214,6 +294,50 @@ fn progress(json: bool, line: &str) {
     } else {
         println!("{line}");
     }
+}
+
+/// O arquivo, a linha e a coluna de um erro de avaliação (`deck.tsx:11:8: mensagem`), para o `data` do JSON.
+fn location_of(message: &str) -> Option<(String, f64, f64)> {
+    static LOCATION_RE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"^(.+?):(\d+):(\d+): ").expect("regex fixa"));
+    let c = LOCATION_RE.captures(message)?;
+    Some((c[1].to_string(), c[2].parse().ok()?, c[3].parse().ok()?))
+}
+
+/// O deck que não avalia ou não resolve, no formato do `--json` de cada comando (um diagnóstico `error` no slide
+/// 0). Antes o stdout saía vazio e quem fazia o parse do JSON quebrava; a mensagem no stderr continua igual.
+fn fatal_json(command: &str, size: &str, code: &'static str, path: &str, message: &str) -> Option<String> {
+    let message = mcp::strip_ansi(message);
+    match command {
+        "check" => {
+            let diag = diag::Diag::new(diag::Level::Error, code, 0, path, message.clone());
+            let diag = match location_of(&message) {
+                Some((file, line, column)) => diag.with("file", diag::Data::Str(file)).num("line", line).num("column", column),
+                None => diag,
+            };
+            Some(report::json(&[(size.to_string(), diag)]))
+        }
+        "lint" => {
+            let finding = lint::Finding { severity: "error".into(), code: code.into(), size: None, slide: 0, path: path.into(), message, origin: None };
+            Some(lint::json(&[finding], true))
+        }
+        _ => None,
+    }
+}
+
+/// Erro que para o comando: no stderr para quem lê e, com `--json`, também no stdout para quem faz o parse.
+fn fail(args: &Args, size: &str, code: &'static str, path: &str, message: &str, shown: &str) -> ExitCode {
+    eprintln!("{shown}");
+    if args.json
+        && let Some(json) = fatal_json(&args.command, size, code, path, message)
+    {
+        println!("{json}");
+    }
+    ExitCode::from(1)
+}
+
+/// O código de um erro do validador, o mesmo do `lint`: prop da 0.x ou estrutura.
+fn fatal_code(f: &validate::Fatal) -> &'static str {
+    if f.removed { "legacy-prop" } else { "structure" }
 }
 
 fn json_string(s: &str) -> String {
@@ -260,6 +384,9 @@ fn main() -> ExitCode {
     if raw.first().map(String::as_str) == Some("skill") {
         return skill::run(&raw[1..]);
     }
+    if raw.first().map(String::as_str) == Some("limits") {
+        return limits::run(&raw[1..]);
+    }
     if raw.first().map(String::as_str) == Some("mcp") {
         let ds: Vec<String> = raw.iter().enumerate().filter(|(i, a)| *i > 0 && raw[i - 1] == "--ds" && !a.starts_with("--")).map(|(_, a)| a.clone()).collect();
         return mcp::serve(&ds);
@@ -275,6 +402,9 @@ fn main() -> ExitCode {
         eprintln!("comando desconhecido: {}\n\n{USAGE}", args.command);
         return ExitCode::from(2);
     }
+    if !args.each.is_empty() && !args.watch {
+        return run_each(&args);
+    }
     if !args.watch {
         let mut deps = Vec::new();
         let code = run(&args, &mut deps);
@@ -287,6 +417,38 @@ fn main() -> ExitCode {
         return code;
     }
     watch_loop(&raw, &args)
+}
+
+/// As combinações de vários `--each` (o produto, na ordem em que vieram).
+fn combinations(each: &[(String, Vec<String>)]) -> Vec<Vec<(String, String)>> {
+    each.iter().fold(vec![Vec::new()], |acc, (key, values)| {
+        acc.iter().flat_map(|combo| values.iter().map(move |v| combo.iter().cloned().chain(std::iter::once((key.clone(), v.clone()))).collect())).collect()
+    })
+}
+
+/// `--each chave=a,b,c` (repetível): um build (ou check) por combinação, com `ctx.params.chave` = o valor (`lang`
+/// troca `ctx.lang`), a saída em `<out>/<valores>/` e os arquivos como `<deck>-<valores>.*` (o PDF anexado ao
+/// e-mail diz de qual região é). Sai 1 se alguma combinação falhar; as outras seguem.
+fn run_each(args: &Args) -> ExitCode {
+    let base = args.name.clone().unwrap_or_else(|| stem_of(&args.deck));
+    let mut failed = false;
+    for combo in combinations(&args.each) {
+        let mut one = Args { each: Vec::new(), ..args.clone() };
+        for (key, value) in &combo {
+            if key == "lang" {
+                one.lang = Some(value.clone());
+            } else {
+                one.params.retain(|(k, _)| k != key);
+                one.params.push((key.clone(), value.clone()));
+            }
+        }
+        let tag = combo.iter().map(|(_, v)| folder_of(v)).collect::<Vec<_>>().join("-");
+        one.out = args.out.join(&tag);
+        one.name = Some(format!("{base}-{tag}"));
+        progress(args.json, &format!("\x1b[1m── {}\x1b[0m", combo.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" ")));
+        failed |= run(&one, &mut Vec::new()) != ExitCode::SUCCESS;
+    }
+    if failed { ExitCode::from(1) } else { ExitCode::SUCCESS }
 }
 
 fn mtimes(files: &[PathBuf]) -> Vec<Option<std::time::SystemTime>> {
@@ -386,16 +548,14 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
     // Flags da CLI vencem a config; o que nenhuma das duas define fica com o padrão.
     let config = match config::load(&args.deck) {
         Ok(c) => c,
-        Err(e) => {
-            eprintln!("\x1b[31merro\x1b[0m {e}");
-            return ExitCode::from(1);
-        }
+        Err(e) => return fail(args, "", "deck-error", "", &e, &format!("\x1b[31merro\x1b[0m {e}")),
     };
     // Flags vencem a config: largura de quebra e modo das quebras de linha no arquivo.
     let text_options = text::TextOptions {
         safety: config.text_safety.unwrap_or(0.97),
         auto_breaks: args.line_breaks.clone().or_else(|| config.line_breaks.clone()).as_deref() == Some("auto"),
     };
+    let lang = args.lang.clone().or_else(|| config.lang.clone()).unwrap_or_else(|| "pt-BR".into());
     let sizes = match args.sizes.clone() {
         Some(s) => s,
         None if !config.sizes.is_empty() => match config.sizes.iter().map(|t| parse_size(t)).collect::<Result<Vec<_>, _>>() {
@@ -407,6 +567,8 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
         },
         None => vec![parse_size("16x9").expect("preset")],
     };
+    // O que o deck lê do contexto além do tamanho: `ctx.params` e `ctx.lang`.
+    let sizes: Vec<js::DeckCtx> = sizes.into_iter().map(|c| js::DeckCtx { params: args.params.clone(), lang: lang.clone(), ..c }).collect();
     if args.command == "lint" {
         return match lint::lint(&args.deck, &sizes, &config, text_options) {
             Ok(findings) => {
@@ -414,22 +576,15 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
                 // Como o pptsx lint: sai 1 quando há achado error ou warning.
                 if findings.iter().any(|f| f.severity != "info") { ExitCode::from(1) } else { ExitCode::SUCCESS }
             }
-            Err(e) => {
-                eprintln!("\x1b[31merro\x1b[0m {e}");
-                ExitCode::from(1)
-            }
+            Err(e) => fail(args, "", "deck-error", "", &e, &format!("\x1b[31merro\x1b[0m {e}")),
         };
     }
-    let lang = args.lang.clone().or_else(|| config.lang.clone()).unwrap_or_else(|| "pt-BR".into());
     if let Some(p) = &config.path {
         deps.push(p.clone());
     }
     let (interp, decks) = match js::evaluate_deck_with(&args.deck, &sizes, deps) {
         Ok(d) => d,
-        Err(e) => {
-            eprintln!("\x1b[31merro\x1b[0m {e}");
-            return ExitCode::from(1);
-        }
+        Err(e) => return fail(args, sizes.first().map_or("", |c| c.name.as_str()), "deck-error", "", &e, &format!("\x1b[31merro\x1b[0m {e}")),
     };
     if args.command == "tree" {
         dump(&js::Value::Element(decks[0].clone()), 0);
@@ -440,12 +595,13 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
         progress(args.json, &format!("  config {}", p.display()));
     }
     let (fonts, font_warnings) = text::Fonts::new(&config.fonts, text_options);
-    let stem = stem_of(&args.deck);
-    let title = config.title.clone().unwrap_or_else(|| stem.clone());
+    let stem = args.name.clone().unwrap_or_else(|| stem_of(&args.deck));
+    let title = config.title.clone().unwrap_or_else(|| stem_of(&args.deck));
     let deck_path = std::fs::canonicalize(&args.deck).unwrap_or(args.deck.clone());
     if args.command == "build"
         && let Err(e) = std::fs::create_dir_all(&args.out) {
-            eprintln!("\x1b[31merro\x1b[0m não foi possível criar {}: {e}", args.out.display());
+            let hint = if args.out.is_file() { " (já existe um arquivo com esse nome: --out precisa ser uma pasta)" } else { "" };
+            eprintln!("\x1b[31merro\x1b[0m não foi possível criar {}: {e}{hint}", args.out.display());
             return ExitCode::from(1);
         }
     let mut failed = false;
@@ -462,15 +618,11 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
         // Como o resolve do pptsx: prop removida ou inválida derruba o build (sem .pptx).
         let mut checked = validate::validate(deck, ctx);
         if let Some(f) = &checked.fatal {
-            eprintln!("{}", f.text());
-            return ExitCode::from(1);
+            return fail(args, &ctx.name, fatal_code(f), &f.path, &f.text(), &f.text());
         }
         let (spec, diags) = match containers::resolve(deck, ctx, &deck_path, &fonts, &containers) {
             Ok(r) => r,
-            Err(f) => {
-                eprintln!("{}", f.text());
-                return ExitCode::from(1);
-            }
+            Err(f) => return fail(args, &ctx.name, fatal_code(&f), &f.path, &f.text(), &f.text()),
         };
         // css-not-emitted do conteúdo dos Containers entra com o do resto do slide.
         checked.notes.append(&mut containers.borrow_mut().notes);
@@ -521,6 +673,7 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
         for (i, s) in output.iter_mut().enumerate() {
             model::number_slide(&mut s.root, i + 1, total);
         }
+        let theme = spec.theme.clone().or_else(|| config.theme.clone());
         let mut slides = Vec::new();
         let mut layouts: Vec<(std::rc::Rc<model::LayoutSpec>, Option<emit::LayoutPart>)> = Vec::new();
         let mut svgs: Vec<String> = Vec::new();
@@ -531,6 +684,10 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
                 own.add(d.clone());
             }
             let laid = layout::layout_slide(slide, &fonts, i + 1, &own);
+            // Contraste na ordem de pintura (o layout já devolve assim): o que pinta antes e cobre o texto é o fundo.
+            for d in contrast::diagnostics(&laid.placed, contrast::slide_base(slide, theme.as_ref()), i + 1) {
+                own.add(d);
+            }
             // fit/deck.ts withSources: partes de paginação e slides deslocados dizem o slide do autor.
             let source = sources[i];
             let paginated = sources.iter().filter(|&&s| s == source).count() > 1;
@@ -564,7 +721,7 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
                     }
                 }
             }
-            if args.command == "build" && (args.preview || args.state_out.is_some()) {
+            if args.command == "build" && (args.preview || args.state_out.is_some() || args.pdf) {
                 let svg = preview::slide_svg(slide, &laid, &fonts, spec.width, spec.height, &lang);
                 if let Some(dir) = &args.state_out {
                     let size_dir = dir.join(&ctx.name);
@@ -577,7 +734,7 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
                         .collect();
                     state_slides.push(format!("{{\"number\":{},\"sourceSlide\":{},\"nodes\":[{}]}}", i + 1, source, nodes.join(",")));
                 }
-                if args.preview {
+                if args.preview || args.pdf {
                     svgs.push(svg);
                 }
             }
@@ -593,13 +750,15 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
             let mut xml = emit::slide_xml(slide, &laid, &mut media, &lang, &fonts, first);
             if let (Some((li, true)), Some(part)) = (layout_index, xml.layout.take()) {
                 let declared = &layouts[li].0.placeholders;
-                let missing: Vec<String> = declared.iter().filter(|n| !part.placeholders.iter().any(|p| &p.name == *n)).map(|n| format!("\"{n}\"")).collect();
+                // Opcional (`'title?'`) pode faltar: o layout do arquivo sai sem ele, de propósito.
+                let absent = |n: &&String| !part.placeholders.iter().any(|p| &p.name == *n) && !layouts[li].0.optional.contains(n);
+                let missing: Vec<String> = declared.iter().filter(absent).map(|n| format!("\"{n}\"")).collect();
                 if !missing.is_empty() {
-                    let names: Vec<String> = declared.iter().filter(|n| !part.placeholders.iter().any(|p| &p.name == *n)).cloned().collect();
+                    let names: Vec<String> = declared.iter().filter(absent).cloned().collect();
                     let many = names.len() > 1;
                     diags.add(
                         diag::Diag::new(Level::Info, "placeholder-unused", i + 1, slide.root.label.clone(), format!(
-                            "O layout \"{}\" declara {} mas nenhum nó do 1º slide dele marca {}, então {} no layout do arquivo (as posições vêm do 1º slide). Marque um nó com placeholder=\"…\" ou tire o nome do defineLayout.",
+                            "O layout \"{}\" declara {} mas nenhum nó do 1º slide dele marca {}, então {} no layout do arquivo (as posições vêm do 1º slide). Marque um nó com placeholder=\"…\", tire o nome do defineLayout ou marque-o como opcional (\"title?\").",
                             layouts[li].0.name,
                             missing.join(", "),
                             if many { "esses placeholders" } else { "esse placeholder" },
@@ -675,19 +834,46 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
         let count = slides.len();
         if args.command == "build" {
             let file = args.out.join(format!("{stem}.{}.pptx", ctx.name));
-            let theme = spec.theme.clone().or_else(|| config.theme.clone());
             let out = package::DeckOut { title: &title, document: config.document.clone(), width: spec.width, height: spec.height, slides, media, lang: &lang, theme, sections, layouts, fonts: font_parts };
             if let Err(e) = package::write_pptx(&file, &out) {
                 eprintln!("\x1b[31merro\x1b[0m ao gravar {}: {e}", file.display());
                 return ExitCode::from(1);
             }
+            if args.pdf {
+                // Como "Salvar como PDF" do PowerPoint: os slides ocultos ficam de fora.
+                let pages: Vec<String> = svgs.iter().zip(&output).filter(|(_, s)| !s.hidden).map(|(svg, _)| svg.clone()).collect();
+                let file = args.out.join(format!("{stem}.{}.pdf", ctx.name));
+                match pdf::write(&pages, &title) {
+                    Ok((bytes, skipped)) => {
+                        if let Err(e) = std::fs::write(&file, bytes) {
+                            eprintln!("\x1b[31merro\x1b[0m ao gravar {}: {e}", file.display());
+                            return ExitCode::from(1);
+                        }
+                        if !skipped.is_empty() {
+                            notes.push(format!("{}: sem {} (o PDF sai do SVG da prévia)", file.display(), skipped.join(", ")));
+                        }
+                        progress(args.json, &format!("\x1b[32m✓\x1b[0m {} ({} páginas)", file.display(), pages.len()));
+                    }
+                    Err(e) => {
+                        eprintln!("\x1b[31merro\x1b[0m PDF de {}: {e}", file.display());
+                        return ExitCode::from(1);
+                    }
+                }
+            }
             if args.preview && !svgs.is_empty() {
                 // <deck>.<size>/slide-NN.png e <deck>.<size>.overview.png, como no pptsx.
                 let dir = args.out.join(format!("{stem}.{}", ctx.name));
                 let _ = std::fs::create_dir_all(&dir);
-                // Um PNG por slide, em paralelo (cada thread rasteriza o próprio SVG).
+                // Um PNG por slide, em paralelo (cada thread rasteriza o próprio SVG); com --only, só os pedidos.
+                let wanted = |n: usize| args.only.as_ref().is_none_or(|only| only.contains(&n));
+                if let Some(only) = &args.only {
+                    let missing: Vec<String> = only.iter().filter(|n| **n > svgs.len()).map(usize::to_string).collect();
+                    if !missing.is_empty() {
+                        notes.push(format!("--only: o deck {} tem {} slides; sem PNG para {}", ctx.name, svgs.len(), missing.join(", ")));
+                    }
+                }
                 std::thread::scope(|scope| {
-                    for (i, svg) in svgs.iter().enumerate() {
+                    for (i, svg) in svgs.iter().enumerate().filter(|(i, _)| wanted(i + 1)) {
                         let dir = &dir;
                         let width = args.preview_width;
                         scope.spawn(move || {
@@ -697,13 +883,14 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
                         });
                     }
                 });
-                let marks: Vec<(String, Option<Level>, bool)> = svgs
+                // O overview é do deck inteiro: com --only (olhar um slide rápido), fica de fora.
+                let marks: Vec<(String, Option<Level>, bool)> = if args.only.is_some() { Vec::new() } else { svgs }
                     .into_iter()
                     .enumerate()
                     .map(|(i, svg)| (svg, preview::slide_badge(&list, i + 1), output[i].hidden))
                     .collect();
-                let overview = preview::overview_svg(&marks, spec.width, spec.height, &fonts);
-                if let Some(png) = resvg::usvg::Tree::from_str(&overview, &resvg::usvg::Options::default()).ok().and_then(|t| {
+                let overview = (!marks.is_empty()).then(|| preview::overview_svg(&marks, spec.width, spec.height, &fonts));
+                if let Some(png) = overview.and_then(|o| resvg::usvg::Tree::from_str(&o, &resvg::usvg::Options::default()).ok()).and_then(|t| {
                     let size = t.size();
                     let mut pixmap = resvg::tiny_skia::Pixmap::new(size.width().ceil() as u32, size.height().ceil() as u32)?;
                     resvg::render(&t, resvg::tiny_skia::Transform::identity(), &mut pixmap.as_mut());
@@ -758,6 +945,22 @@ mod tests {
 
     fn args(list: &[&str]) -> Vec<String> {
         list.iter().map(|a| a.to_string()).collect()
+    }
+
+    #[test]
+    fn a_fatal_error_is_one_error_diagnostic_in_the_json_of_the_command() {
+        let check = fatal_json("check", "16x9", "deck-error", "", "\x1b[31m/tmp/deck.tsx:11:8: `Card` não está definido\x1b[0m").expect("check");
+        assert!(check.starts_with('[') && check.contains("\"severity\": \"error\"") && check.contains("\"code\": \"deck-error\"") && check.contains("\"slide\": 0"), "{check}");
+        assert!(check.contains("\"file\": \"/tmp/deck.tsx\"") && check.contains("\"line\": 11") && check.contains("\"column\": 8") && !check.contains("\\u001b"), "{check}");
+        let lint = fatal_json("lint", "", "deck-error", "", "x").expect("lint");
+        assert!(lint.contains("\"findings\"") && lint.contains("\"code\": \"deck-error\""), "{lint}");
+        assert!(fatal_json("build", "16x9", "deck-error", "", "x").is_none());
+    }
+
+    #[test]
+    fn location_is_read_only_from_a_file_line_column_prefix() {
+        assert_eq!(location_of("C:\\decks\\deck.tsx:3:11: Date não é suportado"), Some(("C:\\decks\\deck.tsx".to_string(), 3.0, 11.0)));
+        assert_eq!(location_of("o export default do deck precisa ser defineDeck"), None);
     }
 
     #[test]

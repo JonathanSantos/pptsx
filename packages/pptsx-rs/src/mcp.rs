@@ -122,6 +122,14 @@ pub fn strip_ansi(s: &str) -> String {
     ANSI_RE.replace_all(s, "").into_owned()
 }
 
+/// Roda `pptsx-rs <args> --json` e devolve só o stdout: com `--json` ele é o JSON inteiro, e o stderr (progresso,
+/// a mensagem de um erro fatal com colchetes no path) não entra no recorte.
+fn run_self_json(args: &[String], cwd: &Path) -> Result<String, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("não achei o próprio binário: {e}"))?;
+    let out = Command::new(exe).args(args).arg("--json").current_dir(cwd).output().map_err(|e| format!("falha ao rodar o build: {e}"))?;
+    Ok(String::from_utf8_lossy(&out.stdout).trim_end().to_string())
+}
+
 /// Roda `pptsx-rs <args>`: (código de saída, stdout + stderr sem cores).
 fn run_self(args: &[String], cwd: &Path) -> Result<(i32, String), String> {
     let exe = std::env::current_exe().map_err(|e| format!("não achei o próprio binário: {e}"))?;
@@ -164,13 +172,20 @@ fn stem_of(deck: &Path) -> String {
 fn outputs_of(out: &Path, stem: &str) -> Vec<PathBuf> {
     let prefix = format!("{stem}.");
     let mut files: Vec<PathBuf> = std::fs::read_dir(out)
-        .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(&prefix) && (n.ends_with(".pptx") || n.ends_with(".overview.png")))).collect())
+        .map(|d| d.flatten().map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(&prefix) && (n.ends_with(".pptx") || n.ends_with(".pdf") || n.ends_with(".overview.png")))).collect())
         .unwrap_or_default();
     files.sort();
     files
 }
 
 // ───────────── ferramentas ─────────────
+
+/// `params: { regiao: "Sul" }` → `--param regiao=Sul` (o deck lê em `ctx.params`).
+fn param_args(input: &Value) -> Vec<String> {
+    let Value::Object(o) = input else { return Vec::new() };
+    let Some(Value::Object(params)) = o.get("params") else { return Vec::new() };
+    params.iter().flat_map(|(k, v)| ["--param".to_string(), format!("{k}={}", v.to_js_string())]).collect()
+}
 
 /// build: grava .pptx e PNGs como a CLI; devolve o relatório e o overview de cada tamanho.
 fn build_tool(input: &Value, cwd: &Path) -> Result<ToolResult, String> {
@@ -182,6 +197,10 @@ fn build_tool(input: &Value, cwd: &Path) -> Result<ToolResult, String> {
     };
     let mut args = vec!["build".to_string(), deck.display().to_string(), "--out".into(), out.display().to_string(), "--strict".into()];
     args.extend(size_args(input, "sizes"));
+    args.extend(param_args(input));
+    if matches!(input, Value::Object(o) if o.get("pdf").is_some_and(Value::truthy)) {
+        args.push("--pdf".into());
+    }
     let (code, log) = run_self(&args, cwd)?;
     let files = outputs_of(&out, &stem_of(&deck));
     let listing: Vec<String> = files.iter().map(|f| format!("  {}", f.display())).collect();
@@ -204,15 +223,10 @@ fn diagnose_tool(input: &Value, cwd: &Path) -> Result<ToolResult, String> {
     let deck = deck_of(input, cwd)?;
     let mut args = vec!["check".to_string(), deck.display().to_string(), "--strict".into()];
     args.extend(size_args(input, "sizes"));
+    args.extend(param_args(input));
     let (code, log) = run_self(&args, cwd)?;
-    let mut json_args = args.clone();
-    json_args.push("--json".into());
-    let (_, report) = run_self(&json_args, cwd)?;
-    // stdout é só o JSON (o progresso vai ao stderr, que vem depois): do primeiro '[' ao último ']'.
-    let json = match (report.find('['), report.rfind(']')) {
-        (Some(a), Some(b)) if b > a => &report[a..=b],
-        _ => "[]",
-    };
+    let report = run_self_json(&args, cwd)?;
+    let json = if report.starts_with('[') { report.as_str() } else { "[]" };
     Ok(ToolResult { content: vec![text(&format!("{log}\n\n{{\n  \"diagnostics\": {json}\n}}"))], is_error: code != 0 })
 }
 
@@ -257,11 +271,10 @@ fn lint_tool(input: &Value, cwd: &Path) -> Result<ToolResult, String> {
     }
     let (code, summary) = run_self(&args, cwd)?;
     let mut json_args = args.clone();
-    json_args.push("--json".into());
     if !verbose {
         json_args.push("--deck-only".into());
     }
-    let (_, report) = run_self(&json_args, cwd)?;
+    let report = run_self_json(&json_args, cwd)?;
     let ds = ds_of_deck(&deck).iter().map(|d| d.name.clone()).collect::<Vec<_>>();
     let ds_line = if ds.is_empty() { String::new() } else { format!("\n\nDS: {}", ds.join(", ")) };
     Ok(ToolResult { content: vec![text(&format!("{summary}{ds_line}\n\n{report}"))], is_error: code != 0 })
@@ -550,6 +563,10 @@ fn sizes_schema() -> Value {
     obj(vec![("type", str_val("array")), ("items", obj(vec![("type", str_val("string"))])), ("description", str_val("Tamanhos: \"16x9\", \"4x3\", \"16x10\", \"wide\" ou \"10x7.5in\". Padrão: os da config, senão 16x9."))])
 }
 
+fn params_schema() -> Value {
+    prop_schema("object", "Parâmetros do deck (texto): { \"regiao\": \"Sul\" } chega como ctx.params.regiao, como --param regiao=Sul na CLI.")
+}
+
 fn deck_schema() -> Value {
     prop_schema("string", "Caminho do deck .tsx (relativo ao diretório do servidor ou absoluto).")
 }
@@ -567,9 +584,18 @@ fn tools() -> Value {
             "build",
             "Construir o deck",
             "Gera .pptx e PNGs (como `pptsx-rs build`) e devolve os diagnósticos e o overview de cada tamanho. isError = o deck tem diagnóstico de severidade error (a ferramenta funcionou; corrija o deck).",
-            input_schema(vec![("deck", deck_schema()), ("sizes", sizes_schema()), ("out", prop_schema("string", "Pasta de saída. Padrão: dist/ na pasta do deck. Os arquivos saem como <nome-do-deck>.<tamanho>.pptx, .overview.png e um PNG por slide."))], &["deck"]),
+            input_schema(
+                vec![
+                    ("deck", deck_schema()),
+                    ("sizes", sizes_schema()),
+                    ("out", prop_schema("string", "Pasta de saída. Padrão: dist/ na pasta do deck. Os arquivos saem como <nome-do-deck>.<tamanho>.pptx, .overview.png e um PNG por slide.")),
+                    ("pdf", prop_schema("boolean", "Também grava <nome-do-deck>.<tamanho>.pdf (vetorial, uma página por slide visível; texto em contorno). Padrão: false.")),
+                    ("params", params_schema()),
+                ],
+                &["deck"],
+            ),
         ),
-        tool("diagnose", "Diagnosticar o deck", "Só os diagnósticos (sem PNG, sem gravar arquivos): o caminho rápido para iterar. isError = o deck tem diagnóstico de severidade error.", input_schema(vec![("deck", deck_schema()), ("sizes", sizes_schema())], &["deck"])),
+        tool("diagnose", "Diagnosticar o deck", "Só os diagnósticos (sem PNG, sem gravar arquivos): o caminho rápido para iterar. isError = o deck tem diagnóstico de severidade error.", input_schema(vec![("deck", deck_schema()), ("sizes", sizes_schema()), ("params", params_schema())], &["deck"])),
         tool(
             "preview",
             "PNG de um slide",
@@ -647,7 +673,8 @@ impl Server {
 pub fn serve(ds_args: &[String]) -> std::process::ExitCode {
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let mut ds: Vec<Ds> = find_config(&cwd).map(|c| ds_of_config(&c)).unwrap_or_default();
-    for spec in ds_args {
+    // O design system do binário é sempre uma fonte: o guia manda o agente a ele mesmo sem `--ds`.
+    for spec in ds_args.iter().map(String::as_str).chain([js::DS]) {
         match ds_of_arg(spec, &cwd) {
             Ok(m) if !ds.iter().any(|d| d.name == m.name) => ds.push(m),
             Ok(_) => {}
@@ -700,5 +727,12 @@ mod tests {
         let marker = regex::Regex::new(r#""description":\s*"M\d+(-\w+)?: "#).expect("regex fixa");
         assert!(!marker.is_match(&text), "sobrou marcador de marco nas descrições");
         assert!(text.contains("\"description\""), "as descrições continuam lá");
+    }
+
+    #[test]
+    fn params_become_param_flags() {
+        let input = js::parse_json(r#"{ "deck": "deck.tsx", "params": { "regiao": "Sul", "ano": 2026 } }"#).expect("JSON fixo");
+        assert_eq!(param_args(&input), ["--param", "regiao=Sul", "--param", "ano=2026"]);
+        assert!(param_args(&js::parse_json(r#"{ "deck": "deck.tsx" }"#).expect("JSON fixo")).is_empty());
     }
 }

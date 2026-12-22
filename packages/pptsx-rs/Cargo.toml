@@ -10,6 +10,7 @@ build = "build.rs"
 publish = false
 
 [dependencies]
+flate2 = "1.1.10"
 imagesize = "0.15.0"
 indexmap = "2.14.2"
 oxc_allocator = "0.154.0"
@@ -17,6 +18,7 @@ oxc_ast = "0.154.0"
 oxc_parser = "0.154.0"
 oxc_span = "0.154.0"
 oxc_syntax = "0.154.0"
+pdf-writer = "0.15.0"
 regex = { version = "1.13.1", default-features = false, features = ["std", "unicode"] }
 resvg = { version = "0.48.1", default-features = false, features = ["raster-images"] }
 rustybuzz = "0.20.1"

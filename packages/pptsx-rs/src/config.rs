@@ -43,10 +43,16 @@ pub struct Config {
     pub line_breaks: Option<String>,
     /// M8: embute no .pptx as faces do autor que o deck usa (EOT); a flag --embed-fonts vence.
     pub embed_fonts: bool,
+    /// `editable: true` (config ou DS): o time vai editar no PowerPoint. Liga `lineBreaks: 'auto'` e
+    /// `embedFonts` onde a config e o DS não disseram nada.
+    pub editable: bool,
+    /// Onde o deck vai ser visto (`projetor`, `tela`, `celular`): a régua do `text-small` no lint.
+    pub target: Option<String>,
     pub warnings: Vec<String>,
 }
 
-fn find(deck: &Path) -> Option<PathBuf> {
+/// O `pptsx.config.ts` mais próximo do deck (a pasta dele ou uma acima), canônico.
+pub fn find(deck: &Path) -> Option<PathBuf> {
     let mut dir = std::fs::canonicalize(deck).ok()?.parent()?.to_path_buf();
     loop {
         let candidate = dir.join(CONFIG_FILE);
@@ -154,7 +160,29 @@ pub fn load(deck: &Path) -> Result<Config, String> {
             config.embed_fonts = true;
         }
     }
+    apply_editable(&o, &mut config);
+    config.target = string(&o, "target").or_else(|| ds_manifests(&o).iter().find_map(|ds| string(ds, "target")));
+    if let Some(t) = config.target.as_deref().filter(|t| crate::legibility::Target::parse(t).is_none()) {
+        config.warnings.push(format!("target: \"{t}\" não é um destino conhecido (projetor, tela ou celular); o lint não confere o corpo"));
+    }
     Ok(config)
+}
+
+/// `editable: true`: o texto reflui ao editar (sem uma quebra manual por linha medida) e a fonte da marca vai no
+/// arquivo. Só preenche o que a config e o DS deixaram em aberto; `editable: false` na config desliga o do DS.
+fn apply_editable(o: &Obj, config: &mut Config) {
+    config.editable = match get(o, "editable") {
+        Some(Value::Bool(b)) => *b,
+        _ => ds_manifests(o).iter().any(|ds| matches!(get(ds, "editable"), Some(Value::Bool(true)))),
+    };
+    if !config.editable {
+        return;
+    }
+    config.line_breaks.get_or_insert_with(|| "auto".into());
+    let explicit = get(o, "embedFonts").is_some() || ds_manifests(o).iter().any(|ds| matches!(get(ds, "embedFonts"), Some(Value::Bool(false))));
+    if !explicit {
+        config.embed_fonts = true;
+    }
 }
 
 /// Tamanhos da config ou de um DS: token (`"wide"`) ou `{ width, height }` em polegadas, que vira `"<L>x<A>in"`.
@@ -287,5 +315,30 @@ mod tests {
         let warnings = invalid_theme_colors(&theme_value(r##"{ "accent1": "#112233", "accent3": "#aéaaa" }"##));
         assert_eq!(warnings, ["theme.colors.accent3: \"#aéaaa\" não é uma cor; ficou fora do tema"]);
         assert!(invalid_theme_colors(&Value::Undefined).is_empty());
+    }
+
+    fn obj(json: &str) -> Obj {
+        match crate::js::parse_json(json).expect("JSON fixo") {
+            Value::Object(o) => (*o).clone(),
+            other => panic!("não é objeto: {}", other.type_of()),
+        }
+    }
+
+    #[test]
+    fn editable_turns_on_auto_breaks_and_embedded_fonts_where_nothing_was_said() {
+        let mut c = Config::default();
+        apply_editable(&obj(r#"{ "editable": true }"#), &mut c);
+        assert!(c.editable && c.embed_fonts && c.line_breaks.as_deref() == Some("auto"));
+        // O que a config disse vence.
+        let mut c = Config { line_breaks: Some("forced".into()), ..Config::default() };
+        apply_editable(&obj(r#"{ "editable": true, "embedFonts": false }"#), &mut c);
+        assert!(c.editable && !c.embed_fonts && c.line_breaks.as_deref() == Some("forced"));
+        // Vindo do DS; e `editable: false` na config desliga o do DS.
+        let mut c = Config::default();
+        apply_editable(&obj(r#"{ "ds": [{ "editable": true }] }"#), &mut c);
+        assert!(c.editable && c.embed_fonts && c.line_breaks.as_deref() == Some("auto"));
+        let mut c = Config::default();
+        apply_editable(&obj(r#"{ "editable": false, "ds": [{ "editable": true }] }"#), &mut c);
+        assert!(!c.editable && !c.embed_fonts && c.line_breaks.is_none());
     }
 }

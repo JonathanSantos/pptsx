@@ -73,6 +73,127 @@ fn allowed(it: &super::Interp, path: &Path) -> R<()> {
     fail(format!("{}: fora do alcance do deck (leitura só na pasta do deck, da config, dos módulos importados e em node_modules)", path.display()))
 }
 
+// ───────────── readCsv / readJson (de `pptsx`) ─────────────
+
+/// Lê um arquivo de dados ao lado de quem chama (o deck ou o módulo do DS), no mesmo alcance do `readFileSync`.
+fn read_data(it: &super::Interp, raw: &str, what: &str) -> R<String> {
+    if raw.trim().is_empty() {
+        return fail(format!("{what} precisa do caminho do arquivo (relativo ao deck, ex.: './dados/vendas.csv')"));
+    }
+    let path = resolve(it, raw);
+    allowed(it, &path)?;
+    let text = fs::read_to_string(&path).or_else(|e| fail(format!("{what}: {}: {e}", path.display())))?;
+    Ok(text.strip_prefix('\u{feff}').map(str::to_string).unwrap_or(text))
+}
+
+/// `readJson('./dados.json')`: o JSON do arquivo, já como objeto.
+pub fn read_json(it: &mut super::Interp, _: &Value, a: &[Value]) -> R<Value> {
+    let raw = a.first().map(Value::to_js_string).unwrap_or_default();
+    let text = read_data(it, &raw, "readJson")?;
+    super::builtins::parse_json(&text).map_or_else(|| fail(format!("readJson: {raw} não é um JSON válido")), Ok)
+}
+
+/// `readCsv('./vendas.csv', { separator?, numbers?, decimal? })`: uma linha por objeto, com as chaves do cabeçalho.
+/// Os valores são texto; `numbers: true` converte os que são número e faz da célula vazia `null` (o dado que falta,
+/// não zero). O separador padrão é a vírgula, ou o ponto e vírgula quando o cabeçalho só tem ele (o CSV do Excel em
+/// português); com `;`, o decimal é a vírgula (`"1.234,5"` → 1234.5), a não ser que `decimal: '.'` diga outra coisa.
+pub fn read_csv(it: &mut super::Interp, _: &Value, a: &[Value]) -> R<Value> {
+    let raw = a.first().map(Value::to_js_string).unwrap_or_default();
+    let text = read_data(it, &raw, "readCsv")?;
+    let option = |k: &str| match a.get(1) {
+        Some(Value::Object(o)) => o.get(k).cloned(),
+        _ => None,
+    };
+    let separator = option("separator").map(|v| v.to_js_string()).and_then(|s| s.chars().next()).unwrap_or_else(|| guess_separator(&text));
+    let numbers = option("numbers").is_some_and(|v| v.truthy());
+    let decimal = option("decimal").map(|v| v.to_js_string()).and_then(|s| s.chars().next()).unwrap_or(if separator == ';' { ',' } else { '.' });
+    let rows = parse_csv(&text, separator);
+    let Some((header, body)) = rows.split_first() else { return Ok(arr_val(Vec::new())) };
+    let header: Vec<String> = header.iter().map(|h| h.trim().to_string()).collect();
+    let cell = |v: &str| {
+        if !numbers {
+            return str_val(v);
+        }
+        if v.trim().is_empty() {
+            return Value::Null;
+        }
+        parse_number(v, decimal).map_or_else(|| str_val(v), Value::Num)
+    };
+    let objects = body
+        .iter()
+        .filter(|row| row.iter().any(|v| !v.trim().is_empty()))
+        .map(|row| {
+            let mut o = Obj::new();
+            for (i, key) in header.iter().enumerate() {
+                o.insert(Rc::from(key.as_str()), row.get(i).map_or(str_val(""), |v| cell(v)));
+            }
+            obj_val(o)
+        })
+        .collect();
+    Ok(arr_val(objects))
+}
+
+/// A parte inteira com milhar no padrão certo (`1.234.567`): 1 a 3 dígitos e depois grupos de exatamente 3.
+fn grouped(int: &str, group: char) -> bool {
+    let digits = |p: &str| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit());
+    let mut parts = int.strip_prefix('-').unwrap_or(int).split(group);
+    parts.next().is_some_and(|first| digits(first) && first.len() <= 3) && parts.all(|p| digits(p) && p.len() == 3)
+}
+
+/// Um número do CSV com este separador decimal: com `,`, o ponto é de milhar (`"1.234,5"`); com `.`, a vírgula é
+/// (`"1,234.5"`). O milhar só vale no padrão de milhar: `"3.5"` num CSV de vírgula decimal (ou `"1,5"` num de
+/// ponto) é ambíguo e fica texto, em vez de virar 35 ou 15 calado.
+fn parse_number(raw: &str, decimal: char) -> Option<f64> {
+    let t = raw.trim();
+    let group = if decimal == ',' { '.' } else { ',' };
+    let (int, frac) = t.split_once(decimal).map_or((t, None), |(i, f)| (i, Some(f)));
+    if int.contains(group) && !grouped(int, group) {
+        return None;
+    }
+    if frac.is_some_and(|f| f.contains(group) || f.contains(decimal)) {
+        return None;
+    }
+    let plain = format!("{}{}", int.replace(group, ""), frac.map(|f| format!(".{f}")).unwrap_or_default());
+    plain.parse::<f64>().ok().filter(|n| n.is_finite())
+}
+
+/// Vírgula, a não ser que a 1ª linha tenha ponto e vírgula e nenhuma vírgula.
+fn guess_separator(text: &str) -> char {
+    let first = text.lines().next().unwrap_or("");
+    if first.contains(';') && !first.contains(',') { ';' } else { ',' }
+}
+
+/// CSV (RFC 4180): campos entre aspas podem ter separador, quebra de linha e `""` (uma aspa); CRLF ou LF.
+fn parse_csv(text: &str, separator: char) -> Vec<Vec<String>> {
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut row: Vec<String> = Vec::new();
+    let mut field = String::new();
+    let mut quoted = false;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                field.push('"');
+                chars.next();
+            }
+            '"' if quoted => quoted = false,
+            '"' if field.is_empty() => quoted = true,
+            c if c == separator && !quoted => row.push(std::mem::take(&mut field)),
+            '\r' if !quoted => {}
+            '\n' if !quoted => {
+                row.push(std::mem::take(&mut field));
+                rows.push(std::mem::take(&mut row));
+            }
+            c => field.push(c),
+        }
+    }
+    if !field.is_empty() || !row.is_empty() {
+        row.push(field);
+        rows.push(row);
+    }
+    rows
+}
+
 pub fn node_module(spec: &str) -> Option<Obj> {
     let name = spec.strip_prefix("node:").unwrap_or(spec);
     Some(match name {
@@ -150,5 +271,38 @@ mod tests {
     #[test]
     fn normalize_drops_dots_and_climbs_parents() {
         assert_eq!(normalize(Path::new("/a/b/./c/../d")), PathBuf::from("/a/b/d"));
+    }
+
+    #[test]
+    fn csv_handles_quotes_separators_and_line_breaks_inside_fields() {
+        let rows = parse_csv("regiao,receita,nota\r\nSul,\"1,5\",\"disse \"\"ok\"\"\"\nNorte,2,\"duas\nlinhas\"\n", ',');
+        assert_eq!(rows, vec![
+            vec!["regiao", "receita", "nota"],
+            vec!["Sul", "1,5", "disse \"ok\""],
+            vec!["Norte", "2", "duas\nlinhas"],
+        ]);
+        // Sem quebra no fim, a última linha entra igual.
+        assert_eq!(parse_csv("a;b\n1;2", ';'), vec![vec!["a", "b"], vec!["1", "2"]]);
+    }
+
+    #[test]
+    fn csv_numbers_follow_the_decimal_separator() {
+        assert_eq!(parse_number("312,4", ','), Some(312.4));
+        assert_eq!(parse_number("1.234,5", ','), Some(1234.5));
+        assert_eq!(parse_number("1,234.5", '.'), Some(1234.5));
+        assert_eq!(parse_number("300", ','), Some(300.0));
+        assert_eq!(parse_number("-1.234.567", ','), Some(-1234567.0));
+        assert_eq!(parse_number("Sul", ','), None);
+        // Ambíguos ficam texto: o ponto de "3.5" não é milhar (seria 35), nem a vírgula de "1,5" num CSV de ponto.
+        assert_eq!(parse_number("3.5", ','), None);
+        assert_eq!(parse_number("1,5", '.'), None);
+        assert_eq!(parse_number("1.23,4", ','), None);
+    }
+
+    #[test]
+    fn csv_separator_is_a_semicolon_only_when_the_header_has_no_comma() {
+        assert_eq!(guess_separator("regiao;receita\nSul;1,5"), ';');
+        assert_eq!(guess_separator("regiao,receita\nSul;1"), ',');
+        assert_eq!(guess_separator(""), ',');
     }
 }

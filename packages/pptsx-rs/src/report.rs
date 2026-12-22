@@ -345,6 +345,30 @@ fn where_of(to: f64, min: f64) -> String {
 
 const ZERO_AREA_MESSAGE: &str = "A área disponível para o texto é 0 pt: o contêiner não deu altura a ele (flexGrow={1} em coluna com altura pelo conteúdo, flexShrink dos irmãos ou height fixo). Remova flexGrow do Text ou dê altura ao contêiner.";
 
+/// `flex={0}` (ou `flexBasis` 0 sem crescer) num item de linha sem `width`: a base é 0 pt e o item não cresce,
+/// então o texto fica com o que sobra do encolhimento. O estouro e a palavra partida apontavam `flexGrow` ou a
+/// área, e o autor não achava o `flex` (que lê como "sem flex").
+fn zero_basis_in_row(placed: &[Placed], i: usize) -> bool {
+    let p = &placed[i];
+    let s = &p.node.style;
+    let parent = &placed[p.parent];
+    let zero = taffy::style::Dimension::length(0.0);
+    let basis_zero = match p.node.basis {
+        crate::model::Basis::Flex(d) | crate::model::Basis::Author(d) => d == zero,
+        crate::model::Basis::None => false,
+    };
+    p.parent != i && in_flow(p) && row_direction(parent) && !is_grid(parent) && s.flex_grow <= 0.0 && basis_zero && s.size.width == taffy::style::Dimension::auto()
+}
+
+fn with_flex_zero_cause(d: Diag, width: f64) -> Diag {
+    let msg = format!(
+        "Causa provável: flex={{0}} numa linha é base 0 pt sem crescer (não é \"sem flex\"), e o texto ficou com {} pt de largura. Para o texto ter a largura do conteúdo, troque por flexGrow={{0}} (ou flex=\"0 0 auto\"); para dividir o espaço, flex={{1}}; ou dê uma width. {}",
+        fmt(width),
+        d.msg
+    );
+    Diag { msg, ..d }.with("cause", Data::Str("flex-basis-0".into()))
+}
+
 fn with_zero_area(mut d: Diag, available: f64) -> Diag {
     if available <= EPSILON {
         d.msg = ZERO_AREA_MESSAGE.into();
@@ -567,6 +591,10 @@ fn text_diagnostics(placed: &[Placed], i: usize, heights: &HashMap<usize, &Overf
             from,
             to,
         ));
+    }
+    if zero_basis_in_row(placed, i) {
+        let width = frame_of(p).w;
+        return out.into_iter().map(|d| if matches!(d.code, "text-overflow" | "text-word-broken") { with_flex_zero_cause(d, width) } else { d }).collect();
     }
     out
 }

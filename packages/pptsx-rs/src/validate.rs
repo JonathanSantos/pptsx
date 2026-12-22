@@ -32,6 +32,103 @@ pub struct Note {
     pub property: String,
     pub value: String,
     pub reason: String,
+    /// A prop que o autor provavelmente quis escrever (nome desconhecido parecido com um conhecido).
+    pub suggestion: Option<&'static str>,
+}
+
+const NO_MAPPING: &str = "propriedade sem de/para para o PPTX";
+const CHART_DATA_EXPECTED: &str = "use { categories: [\"A\", \"B\"], series: [{ name: \"Série\", values: [1, 2] }] } (no scatter, series: [{ name, points: [[x, y]] }])";
+
+/// As props de CSS que o `css_handler` conhece: de onde saem as sugestões para um nome desconhecido. Um teste
+/// confere que cada uma tem handler.
+const CSS_PROPS: &[&str] = &[
+    "display", "position", "inset", "top", "right", "bottom", "left", "width", "height", "minWidth", "maxWidth", "minHeight", "maxHeight",
+    "aspectRatio", "boxSizing", "flexDirection", "flexWrap", "justifyContent", "alignItems", "alignContent", "alignSelf", "justifySelf",
+    "justifyItems", "placeItems", "placeSelf", "flex", "flexGrow", "flexShrink", "order", "flexBasis", "gap", "rowGap", "columnGap",
+    "margin", "marginTop", "marginRight", "marginBottom", "marginLeft", "padding", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft",
+    "border", "borderTop", "borderRight", "borderBottom", "borderLeft", "borderWidth", "borderStyle", "borderColor",
+    "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth", "borderTopColor", "borderRightColor", "borderBottomColor", "borderLeftColor",
+    "gridTemplateColumns", "gridTemplateRows", "gridAutoRows", "gridAutoColumns", "gridAutoFlow", "gridColumn", "gridRow",
+    "gridColumnStart", "gridColumnEnd", "gridRowStart", "gridRowEnd", "borderRadius", "backgroundColor", "backgroundImage", "background",
+    "boxShadow", "opacity", "transform", "rotate", "zIndex", "overflow", "outline", "outlineWidth", "outlineColor",
+    "fontFamily", "fontSize", "fontWeight", "fontStyle", "color", "lineHeight", "textAlign", "letterSpacing", "textTransform", "textDecoration",
+];
+
+/// Abreviações que modelos e pessoas trazem de outras bibliotecas; a distância de edição não as alcança.
+const PROP_ALIASES: [(&str, &str); 11] = [
+    ("bg", "backgroundColor"),
+    ("bgcolor", "backgroundColor"),
+    ("w", "width"),
+    ("h", "height"),
+    ("p", "padding"),
+    ("m", "margin"),
+    ("rounded", "borderRadius"),
+    ("radius", "borderRadius"),
+    ("shadow", "boxShadow"),
+    ("justify", "justifyContent"),
+    ("items", "alignItems"),
+];
+
+/// Nome mais curto que isto não recebe palpite por digitação: qualquer coisa fica a uma letra de algo.
+const MIN_TYPO_LEN: usize = 4;
+/// A partir daqui o nome aguenta 2 letras de erro; abaixo, 1 (`flexFlow` fica a 2 de `flexGrow` e é outra prop).
+const LONG_NAME_LEN: usize = 10;
+
+/// Duas letras vizinhas trocadas (`widht`): o erro de digitação mais comum, que o Levenshtein conta como 2.
+fn is_swap(a: &str, b: &str) -> bool {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    if a.len() != b.len() {
+        return false;
+    }
+    let diff: Vec<usize> = (0..a.len()).filter(|i| a[*i] != b[*i]).collect();
+    matches!(diff.as_slice(), [i, j] if *j == i + 1 && a[*i] == b[*j] && a[*j] == b[*i])
+}
+
+/// Distância de edição (Levenshtein) entre dois nomes curtos.
+fn edit_distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.iter().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let above = row[j + 1];
+            row[j + 1] = (diagonal + usize::from(ca != cb)).min(above + 1).min(row[j] + 1);
+            diagonal = above;
+        }
+    }
+    row[b.len()]
+}
+
+/// O nome conhecido mais provável para uma prop desconhecida: o mesmo nome em outra grafia (`fontsize`,
+/// `font-size`), uma abreviação comum (`bg`) ou um erro de digitação de até 2 letras (`colour`). Nome curto
+/// demais ou longe de todos fica sem sugestão: palpite errado custa mais que nenhum.
+fn suggestion_for(kind: Kind, key: &str) -> Option<&'static str> {
+    let fold = |s: &str| s.chars().filter(|c| *c != '-' && *c != '_').flat_map(char::to_lowercase).collect::<String>();
+    let wanted = fold(key);
+    let known = || crate::lint::own_keys(kind).iter().chain(CSS_PROPS).copied();
+    if let Some(same) = known().find(|k| fold(k) == wanted) {
+        return Some(same);
+    }
+    if let Some((_, alias)) = PROP_ALIASES.iter().find(|(from, _)| *from == wanted) {
+        return Some(alias);
+    }
+    let len = wanted.chars().count();
+    if len < MIN_TYPO_LEN {
+        return None;
+    }
+    let limit = if len < LONG_NAME_LEN { 1 } else { 2 };
+    // `overflowX`, `colorScheme`: CSS de verdade que só não tem de/para; o nome conhecido é um prefixo dele.
+    let extends = |k: &str| key.strip_prefix(k).is_some_and(|rest| rest.starts_with(char::is_uppercase));
+    let distance = |k: &str| if is_swap(&wanted, &fold(k)) { 1 } else { edit_distance(&wanted, &fold(k)) };
+    let mut near: Vec<(usize, &'static str)> = known().filter(|k| !extends(k)).map(|k| (distance(k), k)).filter(|(d, _)| *d <= limit).collect();
+    near.sort_by_key(|(d, _)| *d);
+    // Dois candidatos à mesma distância: não dá para saber qual.
+    match near.as_slice() {
+        [(d, k), (d2, _), ..] if d < d2 => Some(k),
+        [(_, k)] => Some(k),
+        _ => None,
+    }
 }
 
 const INVALID: &str = "valor não reconhecido; ignorado";
@@ -696,14 +793,17 @@ fn chart_axis(key: &str, v: &Value) -> Outcome {
 
 /// `data` do Chart: um `NaN` ia para o XML como `<c:v>NaN</c:v>` (o PowerPoint pede reparo) sem diagnóstico.
 fn chart_data(v: &Value) -> Outcome {
-    let Value::Object(data) = v else { return Outcome::Ok };
-    let Some(Value::Array(series)) = data.get("series") else { return Outcome::Ok };
+    let Value::Object(data) = v else { return invalid("data", v, CHART_DATA_EXPECTED) };
+    let Some(Value::Array(series)) = data.get("series") else { return invalid("data.series", data.get("series").unwrap_or(&Value::Undefined), CHART_DATA_EXPECTED) };
     for (i, s) in series.borrow().iter().enumerate() {
         let Value::Object(s) = s else { continue };
         if let Some(Value::Array(values)) = s.get("values")
             && let Some((j, x)) = values.borrow().iter().enumerate().find(|(_, x)| !chart_number(x))
         {
             return bad_chart_value(format!("data.series[{i}].values[{j}]"), x);
+        }
+        if let Some(outcome) = series_style(i, s) {
+            return outcome;
         }
         let Some(Value::Array(points)) = s.get("points") else { continue };
         for (j, p) in points.borrow().iter().enumerate() {
@@ -716,6 +816,45 @@ fn chart_data(v: &Value) -> Outcome {
     Outcome::Ok
 }
 
+/// Sem `kind` ou sem `data` o gráfico não existe: antes saía um retângulo de placeholder e só um aviso no stderr.
+fn chart_required(el: &Element, path: &str) -> Res<()> {
+    let missing = |key: &str| el.props.get(key).is_none_or(Value::is_nullish);
+    if missing("kind") {
+        return Err(fatal(format!("Prop \"kind\" de <Chart>: obrigatória; use um de: {}", crate::model::CHART_KINDS.join(", ")), path));
+    }
+    if missing("data") {
+        return Err(fatal(format!("Prop \"data\" de <Chart>: obrigatória; {CHART_DATA_EXPECTED}"), path));
+    }
+    Ok(())
+}
+
+/// Espessura em pt: número finito maior que 0.
+fn line_width_ok(v: &Value) -> bool {
+    v.is_nullish() || finite(v).is_some_and(|w| w > 0.0)
+}
+
+/// O estilo de uma série: `lineWidth`, `pointColors` (cor ou null por ponto) e `labelPoints` (índices inteiros;
+/// negativos contam do fim). O primeiro problema vira erro de prop, com o caminho.
+fn series_style(i: usize, s: &Obj) -> Option<Outcome> {
+    if let Some(w) = s.get("lineWidth").filter(|w| !line_width_ok(w)) {
+        return Some(invalid(&format!("data.series[{i}].lineWidth"), w, "use a espessura da linha em pt, maior que 0"));
+    }
+    if let Some(colors) = s.get("pointColors") {
+        let Value::Array(list) = colors else { return Some(invalid(&format!("data.series[{i}].pointColors"), colors, "use uma lista com uma cor (ou null) por ponto")) };
+        let bad = list.borrow().iter().enumerate().filter(|(_, c)| !c.is_nullish()).map(|(k, c)| strict_color(&format!("data.series[{i}].pointColors[{k}]"), c)).find(|o| !matches!(o, Outcome::Ok));
+        if bad.is_some() {
+            return bad;
+        }
+    }
+    if let Some(points) = s.get("labelPoints") {
+        let Value::Array(list) = points else { return Some(invalid(&format!("data.series[{i}].labelPoints"), points, "use uma lista de índices de ponto (0 é o primeiro, -1 o último)")) };
+        if let Some((k, x)) = list.borrow().iter().enumerate().find(|(_, x)| !matches!(x, Value::Num(n) if n.is_finite() && n.fract() == 0.0)) {
+            return Some(invalid(&format!("data.series[{i}].labelPoints[{k}]"), x, "use um índice inteiro de ponto (0 é o primeiro, -1 o último)"));
+        }
+    }
+    None
+}
+
 /// Props próprias de cada primitiva (KIND_HANDLERS); None = não é dela.
 fn kind_handler(kind: Kind, key: &str, v: &Value) -> Option<Outcome> {
     use Kind::*;
@@ -725,7 +864,7 @@ fn kind_handler(kind: Kind, key: &str, v: &Value) -> Option<Outcome> {
     let fit_group = |v: &Value| if str_of(v).is_some_and(|s| !s.trim().is_empty()) { Outcome::Ok } else { invalid("fitGroup", v, "use um nome de grupo não vazio (os Text do slide com o mesmo nome encolhem juntos)") };
     let pass = Outcome::Ok;
     Some(match (kind, key) {
-        (Slide, "notes" | "hidden") => pass,
+        (Slide, "notes" | "hidden" | "footer") => pass,
         (Box | Text | Image | Shape | Chart | Table | Path | Icon | SlideNumber | Container, "id") => id(v),
         (Box, "paginate" | "shape") => pass,
         // M19: Container = Box sem paginate/placeholder.
@@ -747,9 +886,14 @@ fn kind_handler(kind: Kind, key: &str, v: &Value) -> Option<Outcome> {
         (Path, "borderRadius") => reject("o Path não tem cantos; desenhe-os no d"),
         (Path, "backgroundImage") => reject(NO_BOX),
         (Path, _) => return shape_css(key, v),
+        (Chart, "kind") => match str_of(v) {
+            Some(name) if crate::model::CHART_KINDS.contains(&name) => pass,
+            _ => invalid(key, v, &format!("use um de: {}", crate::model::CHART_KINDS.join(", "))),
+        },
         (Chart, "data") => chart_data(v),
         (Chart, "xAxis" | "yAxis" | "y2Axis") => chart_axis(key, v),
-        (Chart, "kind" | "legend" | "title" | "font" | "size" | "labels" | "holeSize" | "smooth" | "markers") => pass,
+        (Chart, "lineWidth") => if line_width_ok(v) { pass } else { invalid(key, v, "use a espessura da linha em pt, maior que 0") },
+        (Chart, "legend" | "title" | "font" | "size" | "labels" | "holeSize" | "smooth" | "markers") => pass,
         (Chart, "colors") => match v {
             Value::Array(items) => items.borrow().iter().enumerate().map(|(i, c)| strict_color(&format!("colors[{i}]"), c)).find(|o| !matches!(o, Outcome::Ok)).unwrap_or(Outcome::Ok),
             other => invalid(key, other, "use uma lista de cores"),
@@ -822,13 +966,14 @@ impl Walker<'_> {
             let outcome = kind_handler(kind, &key, &value)
                 .or_else(|| (key != "background").then(|| removed_suggestion(kind, &key, &value).map(|s| removed(&key, &s))).flatten())
                 .or_else(|| css_handler(&key, &value))
-                .unwrap_or_else(|| reject("propriedade sem de/para para o PPTX"));
+                .unwrap_or_else(|| reject(NO_MAPPING));
             match outcome {
                 Outcome::Ok => {}
                 Outcome::Reject(reasons) => {
                     for (raw, reason) in reasons {
                         let shown = if raw.is_empty() { describe(&value) } else { raw };
-                        self.notes.push(Note { path: path.to_string(), property: key.clone(), value: shown, reason });
+                        let suggestion = if reason == NO_MAPPING { suggestion_for(kind, &key) } else { None };
+                        self.notes.push(Note { path: path.to_string(), property: key.clone(), value: shown, reason, suggestion });
                     }
                 }
                 Outcome::Invalid { property, message, removed } => {
@@ -844,7 +989,7 @@ impl Walker<'_> {
     fn contextual(&mut self, el: &Element, path: &str) {
         let entries = entries_of(&el.props, self.ctx);
         let get = |k: &str| entries.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone());
-        let mut note = |property: &str, value: &str, reason: &str| self.notes.push(Note { path: path.to_string(), property: property.into(), value: value.into(), reason: reason.into() });
+        let mut note = |property: &str, value: &str, reason: &str| self.notes.push(Note { path: path.to_string(), property: property.into(), value: value.into(), reason: reason.into(), suggestion: None });
         if get("overflow").is_some_and(|v| one_of(&v, &["hidden"])) && el.kind != Kind::Image {
             note("overflow", "hidden", "o PPTX não recorta formas; os filhos saem inteiros");
         }
@@ -915,6 +1060,9 @@ impl Walker<'_> {
 
     fn node(&mut self, el: &Element, path: &str) -> Res<()> {
         self.props(el, path)?;
+        if el.kind == Kind::Chart {
+            chart_required(el, path)?;
+        }
         match el.kind {
             Kind::Text => {
                 for c in &el.children {
@@ -1015,11 +1163,10 @@ pub struct Validation {
 /// Valida o deck avaliado num tamanho (o responsivo pode mudar o que é válido).
 pub fn validate(deck: &Element, ctx: &DeckCtx) -> Validation {
     let mut w = Walker { ctx, notes: Vec::new() };
-    let footer = deck.props.get("footer").cloned().filter(|f| !matches!(f, Value::Undefined | Value::Null | Value::Bool(false)));
     let mut notes = Vec::new();
     for (i, c) in deck.children.iter().enumerate() {
         let result = match c {
-            Value::Element(e) if e.kind == Kind::Slide => w.slide(e, footer.as_ref()),
+            Value::Element(e) if e.kind == Kind::Slide => w.slide(e, crate::model::footer_of(deck, e).as_ref()),
             Value::Element(e) => Err(fatal(format!("Filhos de <Deck> têm que ser <Slide>; encontrado <{}>", e.kind.name()), &crate::model::segment_of(e))),
             Value::Str(s) => Err(fatal(format!("Texto {} fora de <Text>; envolva o conteúdo em <Text>", json(&js::value::str_val(s))), "Deck")),
             _ => Ok(()),
@@ -1034,8 +1181,69 @@ pub fn validate(deck: &Element, ctx: &DeckCtx) -> Validation {
 
 /// css-not-emitted (fit/css.ts messageOf).
 pub fn note_diag(slide: usize, n: &Note) -> Diag {
+    let Some(suggestion) = n.suggestion else {
+        return Diag::new(Level::Warn, "css-not-emitted", slide, n.path.clone(), format!(
+            "A propriedade CSS {}: {} não sai no PPTX: {}. O preview também não a desenha; remova-a ou troque por uma suportada (ver o guia: `pptsx-rs skill` ou a ferramenta guide do MCP).",
+            n.property, n.value, n.reason
+        ));
+    };
     Diag::new(Level::Warn, "css-not-emitted", slide, n.path.clone(), format!(
-        "A propriedade CSS {}: {} não sai no PPTX: {}. O preview também não a desenha; remova-a ou troque por uma suportada (ver o guia: `pptsx-rs skill` ou a ferramenta guide do MCP).",
-        n.property, n.value, n.reason
+        "A propriedade {}: {} não existe e foi ignorada (não sai no PPTX nem no preview). Você quis dizer `{suggestion}`? Troque o nome da prop.",
+        n.property, n.value
     ))
+    .with("suggestion", crate::diag::Data::Str(suggestion.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_css_prop_in_the_suggestion_list_has_a_handler() {
+        for name in CSS_PROPS {
+            assert!(css_handler(name, &Value::Undefined).is_some(), "{name} está na lista de sugestões e o css_handler não a conhece");
+        }
+    }
+
+    #[test]
+    fn unknown_props_get_the_closest_known_name() {
+        assert_eq!(suggestion_for(Kind::Text, "fontsize"), Some("fontSize"));
+        assert_eq!(suggestion_for(Kind::Text, "font-size"), Some("fontSize"));
+        assert_eq!(suggestion_for(Kind::Text, "colour"), Some("color"));
+        assert_eq!(suggestion_for(Kind::Slide, "bg"), Some("backgroundColor"));
+        assert_eq!(suggestion_for(Kind::Box, "paddin"), Some("padding"));
+        assert_eq!(suggestion_for(Kind::Box, "justifyContents"), Some("justifyContent"));
+        assert_eq!(suggestion_for(Kind::Image, "objectfit"), Some("objectFit"));
+        assert_eq!(suggestion_for(Kind::Box, "widht"), Some("width"));
+        assert_eq!(suggestion_for(Kind::Box, "borderXWidth"), Some("borderWidth"));
+    }
+
+    #[test]
+    fn far_or_ambiguous_names_get_no_suggestion() {
+        assert_eq!(suggestion_for(Kind::Box, "filter"), None);
+        assert_eq!(suggestion_for(Kind::Box, "cursor"), None);
+        assert_eq!(suggestion_for(Kind::Box, "xy"), None);
+        // minWidth e maxWidth ficam à mesma distância: um candidato só vence se estiver sozinho na frente.
+        assert_eq!(suggestion_for(Kind::Box, "mixWidth"), None);
+    }
+
+    #[test]
+    fn real_css_without_a_mapping_is_not_taken_for_a_typo() {
+        let real = [
+            "flexFlow", "overflowX", "overflowY", "direction", "textShadow", "backgroundSize", "gridArea", "textIndent", "paddingInline", "marginBlock",
+            "verticalAlign", "wordBreak", "textOverflow", "objectPosition", "visibility", "transition", "float", "clipPath", "scale", "translate",
+            "gridTemplateAreas", "outlineStyle", "outlineOffset", "placeContent", "borderTopLeftRadius", "textAlignLast", "mixBlendMode", "backdropFilter",
+        ];
+        for name in real {
+            assert_eq!(suggestion_for(Kind::Box, name), None, "{name} é CSS de verdade sem de/para: o aviso certo é o de sempre");
+        }
+    }
+
+    #[test]
+    fn edit_distance_counts_insertions_deletions_and_swaps() {
+        assert_eq!(edit_distance("color", "colour"), 1);
+        assert_eq!(edit_distance("padding", "paddin"), 1);
+        assert_eq!(edit_distance("gap", "gap"), 0);
+        assert_eq!(edit_distance("", "abc"), 3);
+    }
 }

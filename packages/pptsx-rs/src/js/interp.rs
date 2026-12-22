@@ -36,6 +36,9 @@ pub struct Interp {
     pub by_path: HashMap<PathBuf, usize>,
     pub globals: Env,
     pub cur: usize,
+    /// Pastas que o deck pode ler além das dos módulos: a do `pptsx.config.ts` (a raiz do projeto, onde
+    /// costumam ficar `dados/` e `marca/`).
+    pub roots: Vec<PathBuf>,
     fuel: u64,
     depth: u32,
 }
@@ -44,7 +47,7 @@ impl Interp {
     pub fn new() -> Self {
         let globals = scope(None);
         super::builtins::install_globals(&globals);
-        Interp { notes: Vec::new(), modules: Vec::new(), by_path: HashMap::new(), globals, cur: 0, fuel: FUEL, depth: 0 }
+        Interp { notes: Vec::new(), modules: Vec::new(), by_path: HashMap::new(), globals, cur: 0, roots: Vec::new(), fuel: FUEL, depth: 0 }
     }
 
     // ───────────── erros ─────────────
