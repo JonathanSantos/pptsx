@@ -102,9 +102,11 @@ fn invalid_theme_colors(v: &Value) -> Vec<String> {
         .collect()
 }
 
-pub fn load(deck: &Path) -> Result<Config, String> {
+pub fn load(deck: &Path, deps: &mut Vec<PathBuf>) -> Result<Config, String> {
     let Some(path) = find(deck) else { return Ok(Config::default()) };
-    let value = crate::js::evaluate_default(&path)?;
+    // Antes de avaliar: uma config com erro de sintaxe também é observada, e o conserto dela refaz o build.
+    deps.push(path.clone());
+    let value = crate::js::evaluate_default(&path, deps)?;
     let Value::Object(o) = value else {
         return Err(format!("{} precisa exportar default defineConfig({{ ... }})", path.display()));
     };

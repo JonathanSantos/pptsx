@@ -53,29 +53,44 @@ fn byte_to_char(s: &str, byte: usize) -> usize {
 }
 
 thread_local! {
-    /// `index` e `input` dos arrays de exec/match (o array do JS tem essas propriedades; o daqui
+    /// `index`, `input` e `groups` dos arrays de exec/match (o array do JS tem essas propriedades; o daqui
     /// não guarda propriedades, então ficam ao lado, pelo endereço, conferido pelo Weak).
-    static MATCH_INFO: std::cell::RefCell<Vec<(std::rc::Weak<std::cell::RefCell<Vec<Value>>>, f64, Rc<str>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static MATCH_INFO: std::cell::RefCell<Vec<MatchInfo>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// `index`/`input` de um array de resultado de regex, se for um.
+struct MatchInfo {
+    array: std::rc::Weak<std::cell::RefCell<Vec<Value>>>,
+    index: f64,
+    input: Rc<str>,
+    groups: Value,
+}
+
+/// `index`/`input`/`groups` de um array de resultado de regex, se for um.
 pub fn match_prop(a: &Rc<std::cell::RefCell<Vec<Value>>>, key: &str) -> Option<Value> {
     MATCH_INFO.with(|m| {
         let mut m = m.borrow_mut();
-        m.retain(|(w, _, _)| w.strong_count() > 0);
-        m.iter().find(|(w, _, _)| w.upgrade().is_some_and(|x| Rc::ptr_eq(&x, a))).map(|(_, index, input)| match key {
-            "index" => Value::Num(*index),
-            _ => Value::Str(input.clone()),
+        m.retain(|info| info.array.strong_count() > 0);
+        m.iter().find(|info| info.array.upgrade().is_some_and(|x| Rc::ptr_eq(&x, a))).map(|info| match key {
+            "index" => Value::Num(info.index),
+            "groups" => info.groups.clone(),
+            _ => Value::Str(info.input.clone()),
         })
     })
 }
 
-/// Resultado de exec: [casamento, grupos…] (grupo ausente = undefined), com `index` e `input`.
-fn match_array(caps: &regex::Captures, s: &str) -> Value {
+/// Os grupos com nome (`(?<ano>\d+)`) num objeto; undefined quando a regex não tem nenhum, como no JS.
+fn named_groups(re: &regex::Regex, caps: &regex::Captures) -> Value {
+    let groups: Obj = re.capture_names().flatten().map(|name| (Rc::from(name), caps.name(name).map_or(Value::Undefined, |m| str_val(m.as_str())))).collect();
+    if groups.is_empty() { Value::Undefined } else { obj_val(groups) }
+}
+
+/// Resultado de exec: [casamento, grupos…] (grupo ausente = undefined), com `index`, `input` e `groups`.
+fn match_array(re: &regex::Regex, caps: &regex::Captures, s: &str) -> Value {
     let v = arr_val(caps.iter().map(|m| m.map_or(Value::Undefined, |m| str_val(m.as_str()))).collect());
     if let (Value::Array(a), Some(m)) = (&v, caps.get(0)) {
         let index = byte_to_char(s, m.start()) as f64;
-        MATCH_INFO.with(|info| info.borrow_mut().push((Rc::downgrade(a), index, Rc::from(s))));
+        let info = MatchInfo { array: Rc::downgrade(a), index, input: Rc::from(s), groups: named_groups(re, caps) };
+        MATCH_INFO.with(|all| all.borrow_mut().push(info));
     }
     v
 }
@@ -93,7 +108,7 @@ pub fn exec(r: &JsRegex, s: &str) -> Value {
                 let next = if end == start { byte_to_char(s, end) + 1 } else { byte_to_char(s, end) };
                 r.last.set(next);
             }
-            match_array(&caps, s)
+            match_array(&r.re, &caps, s)
         }
         _ => {
             r.last.set(0);
@@ -148,8 +163,8 @@ pub fn split(s: &str, r: &JsRegex, limit: usize) -> Value {
     arr_val(out)
 }
 
-/// `$1`…`$99`, `$&`, `$$` na string de substituição.
-fn expand(template: &str, caps: &regex::Captures) -> String {
+/// `$1`…`$99`, `$<nome>`, `$&`, `$$` na string de substituição.
+fn expand(template: &str, re: &regex::Regex, caps: &regex::Captures) -> String {
     let mut out = String::new();
     let mut chars = template.chars().peekable();
     while let Some(c) = chars.next() {
@@ -165,6 +180,16 @@ fn expand(template: &str, caps: &regex::Captures) -> String {
             Some('&') => {
                 chars.next();
                 out.push_str(caps.get(0).map_or("", |m| m.as_str()));
+            }
+            Some('<') => {
+                let rest: String = chars.clone().skip(1).collect();
+                // Sem o `>` (ou sem grupo com nome na regex), o JS deixa o texto como está.
+                let Some((name, _)) = rest.split_once('>').filter(|_| re.capture_names().flatten().next().is_some()) else {
+                    out.push('$');
+                    continue;
+                };
+                chars.nth(name.chars().count() + 1);
+                out.push_str(caps.name(name).map_or("", |m| m.as_str()));
             }
             Some(d) if d.is_ascii_digit() => {
                 let mut n = String::new();
@@ -199,9 +224,10 @@ pub fn replace(it: &mut Interp, s: &str, r: &JsRegex, replacement: &Value, all: 
                 let mut args: Vec<Value> = caps.iter().map(|g| g.map_or(Value::Undefined, |g| str_val(g.as_str()))).collect();
                 args.push(Value::Num(byte_to_char(s, m.start()) as f64));
                 args.push(str_val(s));
+                args.extend(Some(named_groups(&r.re, &caps)).filter(|groups| !groups.is_nullish()));
                 it.call(replacement, args)?.to_js_string()
             }
-            other => expand(&other.to_js_string(), &caps),
+            other => expand(&other.to_js_string(), &r.re, &caps),
         };
         out.push_str(&rep);
         last = m.end();
@@ -223,7 +249,7 @@ pub fn string_match(s: &str, r: &JsRegex) -> Value {
 }
 
 pub fn match_all(s: &str, r: &JsRegex) -> Value {
-    arr_val(r.re.captures_iter(s).map(|c| match_array(&c, s)).collect())
+    arr_val(r.re.captures_iter(s).map(|c| match_array(&r.re, &c, s)).collect())
 }
 
 pub fn search(s: &str, r: &JsRegex) -> Value {
@@ -263,7 +289,28 @@ mod tests {
     fn expand_handles_groups_whole_match_and_escaped_dollar() {
         let r = re("(\\w+)@(\\w+)", "");
         let caps = r.re.captures("ana@acme").expect("casa");
-        assert_eq!(expand("$2:$1 [$&] $$ $x", &caps), "acme:ana [ana@acme] $ $x");
+        assert_eq!(expand("$2:$1 [$&] $$ $x", &r.re, &caps), "acme:ana [ana@acme] $ $x");
+    }
+
+    #[test]
+    fn named_groups_reach_the_match_and_the_replacement() {
+        let r = re(r"(?<ano>\d{4})-(?<mes>\d{2})(?<dia>-\d{2})?", "");
+        let found = exec(&r, "em 2026-12");
+        let Value::Array(items) = &found else { panic!("casou") };
+        let Some(Value::Object(groups)) = match_prop(items, "groups") else { panic!("groups é um objeto") };
+        assert_eq!((groups["ano"].to_js_string(), groups["mes"].to_js_string()), ("2026".into(), "12".into()));
+        assert!(matches!(groups["dia"], Value::Undefined), "grupo que não casou existe e é undefined");
+        let caps = r.re.captures("2026-12").expect("casa");
+        assert_eq!(expand("$<mes>/$<ano>$<nada> $<aberto", &r.re, &caps), "12/2026 $<aberto");
+    }
+
+    #[test]
+    fn a_regex_without_named_groups_has_no_groups() {
+        let r = re(r"(\d+)", "");
+        let found = exec(&r, "a1");
+        let Value::Array(items) = &found else { panic!("casou") };
+        assert!(matches!(match_prop(items, "groups"), Some(Value::Undefined)));
+        assert_eq!(expand("$<x>", &r.re, &r.re.captures("1").expect("casa")), "$<x>");
     }
 
     #[test]

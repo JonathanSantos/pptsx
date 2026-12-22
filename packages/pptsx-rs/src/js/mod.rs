@@ -6,6 +6,7 @@
 //! arquivo:linha:coluna. Um orçamento de passos garante que todo deck termina.
 
 mod builtins;
+mod collate;
 mod interp;
 mod jsx;
 mod module;
@@ -179,6 +180,11 @@ pub fn call_container(interp: &mut Interp, f: &Value, width: f64, height: f64, c
 }
 
 impl Interp {
+    /// Os arquivos do disco que a avaliação leu: módulos e dados (`readCsv`, `node:fs`), também os que faltaram.
+    pub fn files_read(&self) -> Vec<std::path::PathBuf> {
+        self.modules.iter().map(|m| &m.path).filter(|p| !module::is_embedded(p)).chain(&self.reads).cloned().collect()
+    }
+
     /// Leitura de arquivo pelo deck (`node:fs`): só dentro da pasta de um módulo já carregado (o
     /// deck, a config, os módulos e DS que eles importaram) ou de um `node_modules` acima de um
     /// deles. Qualquer outro caminho é erro: um deck não lê o disco de quem o compila.
@@ -207,10 +213,13 @@ impl Interp {
     }
 }
 
-/// Avalia um módulo (ex.: pptsx.config.ts) e devolve o export default.
-pub fn evaluate_default(path: &Path) -> Result<Value, String> {
+/// Avalia um módulo (ex.: pptsx.config.ts) e devolve o export default. `deps` recebe os arquivos lidos, mesmo
+/// quando a avaliação falha.
+pub fn evaluate_default(path: &Path, deps: &mut Vec<std::path::PathBuf>) -> Result<Value, String> {
     let mut interp = Interp::new();
-    let exports = interp.load_entry(path).map_err(|t| interp.describe(t))?;
+    let loaded = interp.load_entry(path);
+    deps.extend(interp.files_read());
+    let exports = loaded.map_err(|t| interp.describe(t))?;
     Ok(exports.get("default").cloned().unwrap_or(Value::Undefined))
 }
 
@@ -261,25 +270,28 @@ pub fn normalize(values: Vec<Value>, out: &mut Vec<Value>) -> R<()> {
 
 /// Carrega o deck e devolve o elemento `<Deck>` avaliado para cada contexto, mais o avaliador:
 /// as funções dos `<Container>` (M19) rodam depois do layout, no avaliador que as criou. `deps`
-/// recebe os arquivos que a avaliação leu (deck e módulos importados), mesmo quando ela falha: é
+/// recebe os arquivos que a avaliação leu (deck, módulos importados e dados), mesmo quando ela falha: é
 /// o que o `--watch` observa.
 pub fn evaluate_deck_with(path: &Path, ctxs: &[DeckCtx], deps: &mut Vec<std::path::PathBuf>) -> Result<(Interp, Vec<std::rc::Rc<Element>>), String> {
     let mut interp = Interp::new();
     // A pasta da config (a mensagem de "fora do alcance" promete): o deck numa subpasta lê `../dados/`.
     interp.roots.extend(crate::config::find(path).and_then(|c| c.parent().map(std::path::Path::to_path_buf)));
-    let loaded = interp.load_entry(path);
-    deps.extend(interp.modules.iter().map(|m| m.path.clone()));
-    let exports = loaded.map_err(|t| interp.describe(t))?;
+    let decks = instantiate_decks(&mut interp, path, ctxs);
+    deps.extend(interp.files_read());
+    decks.map(|decks| (interp, decks))
+}
+
+fn instantiate_decks(interp: &mut Interp, path: &Path, ctxs: &[DeckCtx]) -> Result<Vec<std::rc::Rc<Element>>, String> {
+    let exports = interp.load_entry(path).map_err(|t| interp.describe(t))?;
     let default = exports.get("default").cloned().unwrap_or(Value::Undefined);
     ctxs.iter()
         .map(|ctx| {
             let deck = interp.instantiate_deck(&default, ctx).map_err(|t| interp.describe(t))?;
-            let deck = apply_cell_callbacks(&mut interp, &deck).map_err(|t| interp.describe(t))?;
+            let deck = apply_cell_callbacks(interp, &deck).map_err(|t| interp.describe(t))?;
             match deck {
                 Value::Element(e) if e.kind == Kind::Deck => Ok(e),
                 _ => Err("o export default do deck precisa ser defineDeck(() => <Deck>…</Deck>)".to_string()),
             }
         })
-        .collect::<Result<Vec<_>, String>>()
-        .map(|decks| (interp, decks))
+        .collect()
 }

@@ -187,6 +187,19 @@ fn param_args(input: &Value) -> Vec<String> {
     params.iter().flat_map(|(k, v)| ["--param".to_string(), format!("{k}={}", v.to_js_string())]).collect()
 }
 
+fn check_args(input: &Value, deck: &Path) -> Vec<String> {
+    let mut args = vec!["check".to_string(), deck.display().to_string(), "--strict".into()];
+    args.extend(size_args(input, "sizes"));
+    args.extend(param_args(input));
+    args
+}
+
+/// A lista de diagnósticos de um `check --json`; `[]` quando a saída não é uma lista.
+fn check_json(args: &[String], cwd: &Path) -> Result<String, String> {
+    let report = run_self_json(args, cwd)?;
+    Ok(if report.starts_with('[') { report } else { "[]".into() })
+}
+
 /// build: grava .pptx e PNGs como a CLI; devolve o relatório e o overview de cada tamanho.
 fn build_tool(input: &Value, cwd: &Path) -> Result<ToolResult, String> {
     let deck = deck_of(input, cwd)?;
@@ -201,14 +214,23 @@ fn build_tool(input: &Value, cwd: &Path) -> Result<ToolResult, String> {
     if matches!(input, Value::Object(o) if o.get("pdf").is_some_and(Value::truthy)) {
         args.push("--pdf".into());
     }
+    // O relatório de um build anterior não pode passar por este: tirado do caminho, o que existir depois é novo.
+    let report_file = out.join(format!("{}.diagnostics.json", stem_of(&deck)));
+    let _ = std::fs::remove_file(&report_file);
+    let cleared = !report_file.exists();
     let (code, log) = run_self(&args, cwd)?;
-    let files = outputs_of(&out, &stem_of(&deck));
-    let listing: Vec<String> = files.iter().map(|f| format!("  {}", f.display())).collect();
-    // Como o pptsx: o resumo e o JSON com os arquivos e os diagnósticos.
-    let diagnostics = std::fs::read_to_string(out.join(format!("{}.diagnostics.json", stem_of(&deck)))).unwrap_or_else(|_| "[]".into());
-    let files_json: Vec<String> = files.iter().map(|f| format!("{:?}", f.display().to_string())).collect();
+    let written = if cleared { std::fs::read_to_string(&report_file).ok() } else { None };
+    // Sem relatório o build não terminou: os arquivos na pasta podem ser de antes, e os diagnósticos vêm do check.
+    let files = if written.is_some() { outputs_of(&out, &stem_of(&deck)) } else { Vec::new() };
+    let diagnostics = match written {
+        Some(json) => json,
+        None => check_json(&check_args(input, &deck), cwd)?,
+    };
+    let listing = if files.is_empty() { "  (nenhum: o build não terminou)".to_string() } else { files.iter().map(|f| format!("  {}", f.display())).collect::<Vec<_>>().join("\n") };
+    // O resumo e o JSON com os arquivos e os diagnósticos.
+    let files_json: Vec<String> = files.iter().map(|f| json(&str_val(&f.display().to_string()))).collect();
     let report = format!("{{\n  \"files\": [{}],\n  \"diagnostics\": {}\n}}", files_json.join(", "), diagnostics);
-    let mut content = vec![text(&format!("{log}\n\nArquivos:\n{}\n\n{report}", listing.join("\n")))];
+    let mut content = vec![text(&format!("{log}\n\nArquivos:\n{listing}\n\n{report}"))];
     for f in files.iter().filter(|f| f.to_string_lossy().ends_with(".overview.png")) {
         if let Ok(data) = std::fs::read(f) {
             content.push(text(&format!("Overview: {}", f.display())));
@@ -221,12 +243,9 @@ fn build_tool(input: &Value, cwd: &Path) -> Result<ToolResult, String> {
 /// diagnose: só os diagnósticos (sem PNG, sem gravar nada): o caminho rápido para iterar.
 fn diagnose_tool(input: &Value, cwd: &Path) -> Result<ToolResult, String> {
     let deck = deck_of(input, cwd)?;
-    let mut args = vec!["check".to_string(), deck.display().to_string(), "--strict".into()];
-    args.extend(size_args(input, "sizes"));
-    args.extend(param_args(input));
+    let args = check_args(input, &deck);
     let (code, log) = run_self(&args, cwd)?;
-    let report = run_self_json(&args, cwd)?;
-    let json = if report.starts_with('[') { report.as_str() } else { "[]" };
+    let json = check_json(&args, cwd)?;
     Ok(ToolResult { content: vec![text(&format!("{log}\n\n{{\n  \"diagnostics\": {json}\n}}"))], is_error: code != 0 })
 }
 
@@ -237,7 +256,8 @@ fn preview_tool(input: &Value, cwd: &Path) -> Result<ToolResult, String> {
     let slide = get(input, "slide").map_or(1.0, Value::to_num).max(1.0) as usize;
     let tmp = std::env::temp_dir().join(format!("pptsx-rs-mcp-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&tmp);
-    let args = vec!["build".to_string(), deck.display().to_string(), "--out".into(), tmp.display().to_string(), "--size".into(), size.clone()];
+    let mut args = vec!["build".to_string(), deck.display().to_string(), "--out".into(), tmp.display().to_string(), "--size".into(), size.clone()];
+    args.extend(param_args(input));
     let (code, log) = run_self(&args, cwd)?;
     let stem = stem_of(&deck);
     // O nome do tamanho na pasta é o do contexto (custom-10x7.5 para "10x7.5in").
@@ -600,7 +620,7 @@ fn tools() -> Value {
             "preview",
             "PNG de um slide",
             "O PNG de um slide (número do deck de saída, base 1, depois da paginação) num tamanho, com os diagnósticos dele.",
-            input_schema(vec![("deck", deck_schema()), ("size", prop_schema("string", "Um tamanho (\"16x9\").")), ("slide", obj(vec![("type", str_val("integer")), ("minimum", Value::Num(1.0))]))], &["deck", "size", "slide"]),
+            input_schema(vec![("deck", deck_schema()), ("size", prop_schema("string", "Um tamanho (\"16x9\").")), ("slide", obj(vec![("type", str_val("integer")), ("minimum", Value::Num(1.0))])), ("params", params_schema())], &["deck", "size", "slide"]),
         ),
         tool(
             "guide",

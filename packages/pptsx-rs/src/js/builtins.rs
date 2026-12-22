@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use super::interp::{Interp, index_of};
 use super::value::*;
-use super::{DeckCtx, R, fail};
+use super::{DeckCtx, R, collate, fail};
 
 pub fn native(name: &'static str, f: NativeFn, this: Value) -> Value {
     Value::Func(Rc::new(Func::Native(Native { name, f, this })))
@@ -359,7 +359,7 @@ pub fn get_prop(obj: &Value, key: &str) -> R<Value> {
             if key == "length" || key == "size" {
                 return Ok(Value::Num(a.borrow().len() as f64));
             }
-            if key == "index" || key == "input" {
+            if matches!(key, "index" | "input" | "groups") {
                 return Ok(super::regex::match_prop(a, key).unwrap_or(Value::Undefined));
             }
             if let Ok(i) = key.parse::<usize>() {
@@ -678,7 +678,8 @@ fn string_method(key: &str) -> Option<(&'static str, NativeFn)> {
         "trim" => ("trim", |_, this, _| Ok(str_val(this_str(this).trim()))),
         "trimStart" => ("trimStart", |_, this, _| Ok(str_val(this_str(this).trim_start()))),
         "trimEnd" => ("trimEnd", |_, this, _| Ok(str_val(this_str(this).trim_end()))),
-        "toString" | "valueOf" | "normalize" => ("toString", |_, this, _| Ok(Value::Str(this_str(this)))),
+        "toString" | "valueOf" => ("toString", |_, this, _| Ok(Value::Str(this_str(this)))),
+        "normalize" => ("normalize", |_, this, a| normalize(&this_str(this), &arg(a, 0))),
         "split" => ("split", |_, this, a| {
             let s = this_str(this);
             if let Some(Value::Regex(r)) = a.first() {
@@ -753,16 +754,43 @@ fn string_method(key: &str) -> Option<(&'static str, NativeFn)> {
             None => Ok(Value::Num(0.0)),
         }),
         "localeCompare" => ("localeCompare", |_, this, a| {
-            let (x, y) = (this_str(this).to_lowercase(), arg(a, 0).to_js_string().to_lowercase());
-            Ok(Value::Num(match x.cmp(&y) {
-                std::cmp::Ordering::Less => -1.0,
-                std::cmp::Ordering::Equal => 0.0,
-                std::cmp::Ordering::Greater => 1.0,
-            }))
+            let order = collate::compare(&this_str(this), &arg(a, 0).to_js_string(), collate_options(&arg(a, 2))?);
+            Ok(Value::Num(f64::from(order as i8)))
         }),
         _ => return None,
     };
     Some(f)
+}
+
+fn normalize(s: &str, form: &Value) -> R<Value> {
+    use unicode_normalization::UnicodeNormalization;
+    let form = if form.is_nullish() { "NFC".to_string() } else { form.to_js_string() };
+    let out: String = match form.as_str() {
+        "NFC" => s.nfc().collect(),
+        "NFD" => s.nfd().collect(),
+        "NFKC" => s.nfkc().collect(),
+        "NFKD" => s.nfkd().collect(),
+        other => return fail(format!("normalize: a forma \"{other}\" não existe (use NFC, NFD, NFKC ou NFKD)")),
+    };
+    Ok(str_val(&out))
+}
+
+/// As opções do `localeCompare`. A que o motor não tem é erro: ignorada, a ordem sairia errada sem aviso.
+fn collate_options(v: &Value) -> R<collate::Options> {
+    let Value::Object(o) = v else { return Ok(collate::Options::default()) };
+    let mut options = collate::Options::default();
+    for (key, value) in o.iter().filter(|(_, value)| !value.is_nullish()) {
+        match &**key {
+            "numeric" => options.numeric = value.truthy(),
+            "sensitivity" => match collate::Sensitivity::parse(&value.to_js_string()) {
+                Some(sensitivity) => options.sensitivity = sensitivity,
+                None => return fail(format!("localeCompare: sensitivity \"{}\" não existe (use base, accent, case ou variant)", value.to_js_string())),
+            },
+            "usage" => {}
+            other => return fail(format!("localeCompare: a opção `{other}` não é suportada em decks (há numeric e sensitivity)")),
+        }
+    }
+    Ok(options)
 }
 
 fn pad(this: &Value, a: &[Value], start: bool) -> R<Value> {

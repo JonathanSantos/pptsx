@@ -882,6 +882,15 @@ pub fn render_png(svg: &str, width_px: u32) -> Option<Vec<u8>> {
     pixmap.encode_png().ok()
 }
 
+/// O overview no tamanho natural do SVG dele.
+pub fn render_overview(svg: &str) -> Option<Vec<u8>> {
+    let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default()).ok()?;
+    let size = tree.size();
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(size.width().ceil() as u32, size.height().ceil() as u32)?;
+    resvg::render(&tree, resvg::tiny_skia::Transform::identity(), &mut pixmap.as_mut());
+    pixmap.encode_png().ok()
+}
+
 /// O selo de um slide no overview: o pior diagnóstico dele, se for warning ou error. As notas sem código
 /// (`note`) não entram: o overview mostra o que o `diagnostics.json` diz.
 pub fn slide_badge(diags: &[crate::diag::Diag], slide: usize) -> Option<crate::diag::Level> {

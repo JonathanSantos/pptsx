@@ -66,10 +66,13 @@ uso:
                                                    design system do binário); --ds usa outro, --no-ds só primitivas
   pptsx-rs types [pasta]                          (re)grava os tipos do pptsx e do @pptsx/ds-kit e o `typeRoots` do tsconfig
   pptsx-rs skill [--out <pasta>] [--name <nome>] [--description <texto>] [--ds <caminho|pacote>]
-                 [--bin <binário> | --no-bin]
+                 [--bin <binário> | --no-bin] [--bins <pasta>] [--force] [--verify]
                                                    a skill para agentes (SKILL.md, references/, mcp/) com este
                                                    binário em bin/; com --ds <caminho>, o DS vai junto em ds/ e a
-                                                   pasta skill/ dele (SKILL.md, references/*.md) entra na skill
+                                                   pasta skill/ dele (SKILL.md, references/*.md) entra na skill;
+                                                   --bins: os binários de outros sistemas (as pastas da release);
+                                                   --force: recria a pasta da skill; --verify: roda init + build
+                                                   com o binário dela numa pasta limpa
   pptsx-rs limits --ds <caminho|pacote> [--size 16x9,4x3] [--json]
                                                    quantos caracteres cabem em cada prop de texto dos componentes
                                                    do DS (com caso de catálogo), sem reduzir e reduzindo
@@ -402,12 +405,9 @@ fn main() -> ExitCode {
         eprintln!("comando desconhecido: {}\n\n{USAGE}", args.command);
         return ExitCode::from(2);
     }
-    if !args.each.is_empty() && !args.watch {
-        return run_each(&args);
-    }
     if !args.watch {
         let mut deps = Vec::new();
-        let code = run(&args, &mut deps);
+        let code = if args.each.is_empty() { run(&args, &mut deps) } else { run_each(&args, &mut deps) };
         if let Some(file) = &args.deps_out {
             deps.sort();
             deps.dedup();
@@ -429,7 +429,7 @@ fn combinations(each: &[(String, Vec<String>)]) -> Vec<Vec<(String, String)>> {
 /// `--each chave=a,b,c` (repetível): um build (ou check) por combinação, com `ctx.params.chave` = o valor (`lang`
 /// troca `ctx.lang`), a saída em `<out>/<valores>/` e os arquivos como `<deck>-<valores>.*` (o PDF anexado ao
 /// e-mail diz de qual região é). Sai 1 se alguma combinação falhar; as outras seguem.
-fn run_each(args: &Args) -> ExitCode {
+fn run_each(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
     let base = args.name.clone().unwrap_or_else(|| stem_of(&args.deck));
     let mut failed = false;
     for combo in combinations(&args.each) {
@@ -446,7 +446,7 @@ fn run_each(args: &Args) -> ExitCode {
         one.out = args.out.join(&tag);
         one.name = Some(format!("{base}-{tag}"));
         progress(args.json, &format!("\x1b[1m── {}\x1b[0m", combo.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(" ")));
-        failed |= run(&one, &mut Vec::new()) != ExitCode::SUCCESS;
+        failed |= run(&one, deps) != ExitCode::SUCCESS;
     }
     if failed { ExitCode::from(1) } else { ExitCode::SUCCESS }
 }
@@ -455,7 +455,7 @@ fn mtimes(files: &[PathBuf]) -> Vec<Option<std::time::SystemTime>> {
     files.iter().map(|f| std::fs::metadata(f).and_then(|m| m.modified()).ok()).collect()
 }
 
-/// Observa o deck, os módulos que ele importou e a config; refaz o build a cada mudança
+/// Observa o deck, a config, os módulos, os dados e as imagens que ele usou; refaz o build a cada mudança
 /// (debounce de 150 ms, DEFAULTS.watchDebounceMs). Cada build roda num processo filho (o mesmo
 /// binário, sem `--watch` e com `--deps-out`): o avaliador vaza a AST de propósito (`Box::leak`,
 /// processo curto), e assim a memória volta a zero a cada rebuild. Ctrl+C sai.
@@ -543,10 +543,20 @@ fn watch_loop(raw: &[String], args: &Args) -> ExitCode {
     }
 }
 
+/// Grava uma saída do build; o erro leva o caminho.
+fn save(path: &Path, bytes: impl AsRef<[u8]>) -> Result<(), String> {
+    std::fs::write(path, bytes).map_err(|e| format!("ao gravar {}: {e}", path.display()))
+}
+
+/// Grava o PNG desenhado; o que não saiu do desenho também é erro (o arquivo faltaria sem explicação).
+fn save_png(path: &Path, png: Option<Vec<u8>>) -> Result<(), String> {
+    png.map_or_else(|| Err(format!("{}: não foi possível desenhar a imagem", path.display())), |bytes| save(path, bytes))
+}
+
 fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
     let started = Instant::now();
     // Flags da CLI vencem a config; o que nenhuma das duas define fica com o padrão.
-    let config = match config::load(&args.deck) {
+    let config = match config::load(&args.deck, deps) {
         Ok(c) => c,
         Err(e) => return fail(args, "", "deck-error", "", &e, &format!("\x1b[31merro\x1b[0m {e}")),
     };
@@ -579,9 +589,6 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
             Err(e) => fail(args, "", "deck-error", "", &e, &format!("\x1b[31merro\x1b[0m {e}")),
         };
     }
-    if let Some(p) = &config.path {
-        deps.push(p.clone());
-    }
     let (interp, decks) = match js::evaluate_deck_with(&args.deck, &sizes, deps) {
         Ok(d) => d,
         Err(e) => return fail(args, sizes.first().map_or("", |c| c.name.as_str()), "deck-error", "", &e, &format!("\x1b[31merro\x1b[0m {e}")),
@@ -605,6 +612,8 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
             return ExitCode::from(1);
         }
     let mut failed = false;
+    // Saídas que não foram gravadas: o build segue (o resto do que ele fez vale), diz quais e sai com 1.
+    let mut unwritten: Vec<String> = Vec::new();
     let mut all: Vec<(String, diag::Diag)> = Vec::new();
     // --serve (state_out): um JSON por tamanho com os slides, os frames por path e os diagnósticos.
     let mut state_sizes: Vec<String> = Vec::new();
@@ -726,7 +735,7 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
                 if let Some(dir) = &args.state_out {
                     let size_dir = dir.join(&ctx.name);
                     let _ = std::fs::create_dir_all(&size_dir);
-                    let _ = std::fs::write(size_dir.join(format!("{}.svg", i + 1)), &svg);
+                    unwritten.extend(save(&size_dir.join(format!("{}.svg", i + 1)), &svg).err());
                     let nodes: Vec<String> = laid
                         .placed
                         .iter()
@@ -772,6 +781,10 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
             }
             slides.push(package::SlideOut { slide: xml, notes: slide.notes.clone(), notes_runs: slide.notes_runs.clone(), layout: layout_index.map(|(i, _)| i) });
         }
+        deps.extend(media.files.iter().filter_map(|(_, source)| match source {
+            emit::MediaSource::File(path) => Some(path.clone()),
+            emit::MediaSource::Bytes(_) => None,
+        }));
         for f in families {
             notes.push(format!("fonte \"{f}\" medida com a métrica da Liberation Sans (Arial); quebras podem diferir"));
         }
@@ -864,7 +877,7 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
                 // <deck>.<size>/slide-NN.png e <deck>.<size>.overview.png, como no pptsx.
                 let dir = args.out.join(format!("{stem}.{}", ctx.name));
                 let _ = std::fs::create_dir_all(&dir);
-                // Um PNG por slide, em paralelo (cada thread rasteriza o próprio SVG); com --only, só os pedidos.
+                // Um PNG por slide, em paralelo; com --only, só os pedidos.
                 let wanted = |n: usize| args.only.as_ref().is_none_or(|only| only.contains(&n));
                 if let Some(only) = &args.only {
                     let missing: Vec<String> = only.iter().filter(|n| **n > svgs.len()).map(usize::to_string).collect();
@@ -872,31 +885,22 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
                         notes.push(format!("--only: o deck {} tem {} slides; sem PNG para {}", ctx.name, svgs.len(), missing.join(", ")));
                     }
                 }
-                std::thread::scope(|scope| {
-                    for (i, svg) in svgs.iter().enumerate().filter(|(i, _)| wanted(i + 1)) {
-                        let dir = &dir;
-                        let width = args.preview_width;
-                        scope.spawn(move || {
-                            if let Some(png) = preview::render_png(svg, width) {
-                                let _ = std::fs::write(dir.join(format!("slide-{:02}.png", i + 1)), png);
-                            }
-                        });
-                    }
+                let jobs: Vec<(usize, &String)> = svgs.iter().enumerate().map(|(i, svg)| (i + 1, svg)).filter(|(n, _)| wanted(*n)).collect();
+                let (dir, width) = (&dir, args.preview_width);
+                let results: Vec<Result<(), String>> = std::thread::scope(|scope| {
+                    let handles: Vec<_> = jobs.iter().map(|(n, svg)| scope.spawn(move || save_png(&dir.join(format!("slide-{n:02}.png")), preview::render_png(svg, width)))).collect();
+                    handles.into_iter().map(|h| h.join().expect("thread do PNG")).collect()
                 });
+                unwritten.extend(results.into_iter().filter_map(Result::err));
                 // O overview é do deck inteiro: com --only (olhar um slide rápido), fica de fora.
                 let marks: Vec<(String, Option<Level>, bool)> = if args.only.is_some() { Vec::new() } else { svgs }
                     .into_iter()
                     .enumerate()
                     .map(|(i, svg)| (svg, preview::slide_badge(&list, i + 1), output[i].hidden))
                     .collect();
-                let overview = (!marks.is_empty()).then(|| preview::overview_svg(&marks, spec.width, spec.height, &fonts));
-                if let Some(png) = overview.and_then(|o| resvg::usvg::Tree::from_str(&o, &resvg::usvg::Options::default()).ok()).and_then(|t| {
-                    let size = t.size();
-                    let mut pixmap = resvg::tiny_skia::Pixmap::new(size.width().ceil() as u32, size.height().ceil() as u32)?;
-                    resvg::render(&t, resvg::tiny_skia::Transform::identity(), &mut pixmap.as_mut());
-                    pixmap.encode_png().ok()
-                }) {
-                    let _ = std::fs::write(args.out.join(format!("{stem}.{}.overview.png", ctx.name)), png);
+                if !marks.is_empty() {
+                    let png = preview::render_overview(&preview::overview_svg(&marks, spec.width, spec.height, &fonts));
+                    unwritten.extend(save_png(&args.out.join(format!("{stem}.{}.overview.png", ctx.name)), png).err());
                 }
             }
             let ms = t0.elapsed().as_secs_f64() * 1000.0;
@@ -916,13 +920,13 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
         eprintln!("  \x1b[33maviso\x1b[0m {n}");
     }
     if args.command == "build" {
-        let _ = std::fs::write(args.out.join(format!("{stem}.diagnostics.json")), report::json(&all));
+        unwritten.extend(save(&args.out.join(format!("{stem}.diagnostics.json")), report::json(&all)).err());
     }
     if let Some(dir) = &args.state_out {
         let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let built_at = format!("{:02}:{:02}:{:02} UTC", secs / 3600 % 24, secs / 60 % 60, secs % 60);
-        let _ = std::fs::write(dir.join("diagnostics.json"), report::json(&all));
-        let _ = std::fs::write(dir.join("state.json"), format!("{{\"builtAt\":{},\"sizes\":[{}]}}", json_string(&built_at), state_sizes.join(",")));
+        unwritten.extend(save(&dir.join("diagnostics.json"), report::json(&all)).err());
+        unwritten.extend(save(&dir.join("state.json"), format!("{{\"builtAt\":{},\"sizes\":[{}]}}", json_string(&built_at), state_sizes.join(","))).err());
     }
     // check --json: os diagnósticos estruturados (o MCP e agentes leem isto).
     if args.json && args.command == "check" {
@@ -932,8 +936,11 @@ fn run(args: &Args, deps: &mut Vec<PathBuf>) -> ExitCode {
     }
     let total = started.elapsed().as_secs_f64() * 1000.0;
     progress(args.json, &format!("  avaliação do TSX {eval_ms:.1} ms · total {total:.1} ms"));
-    // Como o pptsx: sai 1 com qualquer error (agentes e CI dependem disso).
-    if failed {
+    for e in &unwritten {
+        eprintln!("\x1b[31merro\x1b[0m {e}");
+    }
+    // Sai 1 com qualquer error e com qualquer saída que não foi gravada (agentes e CI dependem disso).
+    if failed || !unwritten.is_empty() {
         return ExitCode::from(1);
     }
     ExitCode::SUCCESS
@@ -985,6 +992,12 @@ mod tests {
         assert!(types.contains("pptsx-rs types [pasta]") && !types.contains("pptsx-rs skill"), "{types}");
         let mcp = help_text(&args(&["mcp", "--help"])).expect("ajuda");
         assert!(mcp.contains("servidor MCP por stdio") && mcp.contains("preview, lint, guide, schema"), "{mcp}");
+    }
+
+    #[test]
+    fn skill_help_names_its_flags() {
+        let skill = help_text(&args(&["skill", "--help"])).expect("ajuda");
+        assert!(["--bin ", "--bins", "--force", "--verify"].iter().all(|flag| skill.contains(flag)), "{skill}");
     }
 
     #[test]

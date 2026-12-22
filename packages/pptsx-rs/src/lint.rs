@@ -1290,7 +1290,7 @@ export default defineDeck(() => (
             std::fs::write(dir.join(file), text).expect("arquivo de teste");
         }
         let deck = dir.join("deck.tsx");
-        let config = crate::config::load(&deck).expect("config");
+        let config = crate::config::load(&deck, &mut Vec::new()).expect("config");
         let sizes = [DeckCtx { name: "16x9".into(), width: 720.0, height: 405.0, ..DeckCtx::default() }];
         let findings = lint(&deck, &sizes, &config, crate::text::TextOptions::default()).expect("lint");
         let _ = std::fs::remove_dir_all(&dir);

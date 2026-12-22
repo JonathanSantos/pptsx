@@ -65,9 +65,10 @@ fn read_only(_: &mut super::Interp, _: &Value, _: &[Value]) -> R<Value> {
     fail("decks só podem LER arquivos (escrita e processos não existem aqui)")
 }
 
-/// Caminho que o deck pode ler (ver `Interp::allows`); fora dele, erro com o caminho.
-fn allowed(it: &super::Interp, path: &Path) -> R<()> {
+/// Caminho que o deck pode ler (ver `Interp::allows`), anotado como lido; fora do alcance, erro com o caminho.
+fn allowed(it: &mut super::Interp, path: &Path) -> R<()> {
     if it.allows(path) {
+        it.reads.push(path.to_path_buf());
         return Ok(());
     }
     fail(format!("{}: fora do alcance do deck (leitura só na pasta do deck, da config, dos módulos importados e em node_modules)", path.display()))
@@ -76,7 +77,7 @@ fn allowed(it: &super::Interp, path: &Path) -> R<()> {
 // ───────────── readCsv / readJson (de `pptsx`) ─────────────
 
 /// Lê um arquivo de dados ao lado de quem chama (o deck ou o módulo do DS), no mesmo alcance do `readFileSync`.
-fn read_data(it: &super::Interp, raw: &str, what: &str) -> R<String> {
+fn read_data(it: &mut super::Interp, raw: &str, what: &str) -> R<String> {
     if raw.trim().is_empty() {
         return fail(format!("{what} precisa do caminho do arquivo (relativo ao deck, ex.: './dados/vendas.csv')"));
     }
